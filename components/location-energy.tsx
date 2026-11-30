@@ -14,7 +14,6 @@ import type { EquipmentResult } from "@/lib/equipment-model";
 import type { SchoolRow } from "@/lib/school";
 import type { ElectricTariff, LocationEnergyContext, RateTier } from "@/lib/location-energy";
 import { scenarioLetter, scenarioName } from "@/lib/equipment";
-import { analysisReport, type AnalysisReportInputs } from "@/lib/analysis-report";
 import { annualPerformance } from "@/lib/utility-billing";
 import { AnnualScorecard } from "./annual-scorecard";
 import { totalCo2e, energyEmissions } from "@/lib/emissions";
@@ -58,7 +57,7 @@ function Tariff({ rate }: { rate: ElectricTariff }) {
   </div>;
 }
 
-export function LocationEnergy({ place, year, results, rows, reportInputs }: { place: Place; year: number; results: EquipmentResult[]; rows: SchoolRow[]; reportInputs?: AnalysisReportInputs }) {
+export function LocationEnergy({ place, year, results, rows }: { place: Place; year: number; results: EquipmentResult[]; rows: SchoolRow[] }) {
   const [data, setData] = useState<LocationEnergyContext | null>(null), [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [tariffId, setTariffId] = useState(""), [regionCode, setRegionCode] = useState("");
@@ -67,6 +66,8 @@ export function LocationEnergy({ place, year, results, rows, reportInputs }: { p
   const invalidManualRate = manualEnabled && (manualRate === undefined || !Number.isFinite(manualRate) || manualRate < 0);
   const [applied, setApplied] = useState<{ tariffId: string; regionCode: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportError, setReportError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setApplied(null); setError(""); setData(null); setTariffId(""); setRegionCode("");
@@ -91,16 +92,24 @@ export function LocationEnergy({ place, year, results, rows, reportInputs }: { p
   // This call applies billing/emission factors to the existing equipment energy.
   // It does not rerun building loads or change the selected unit capacity.
   const performance = useMemo(() => ready ? results.map(result => annualPerformance(result, rows, tariff, region, data?.gas, data?.emissions.naturalGas, manualEnabled ? manualRate : undefined)) : [], [ready, results, rows, tariff, region, data, manualEnabled, manualRate]);
-  function downloadReport() {
-    if (!reportInputs || !ready || !results.length) return;
-    const html = analysisReport({ ...reportInputs, place, year, weatherHours: rows.length, results, performance,
-      tariff, region, manualRate, locationEnergy: data });
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `BEAST-report-${place.stateCode}-${year}.html`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  async function downloadReport() {
+    if (!ready || !results.length || reportBusy) return;
+    setReportError("");
+    setReportBusy(true);
+    try {
+      const { analysisReport } = await import("@/lib/analysis-report");
+      const pdf = await analysisReport({ location: `${place.name}, ${place.state}`, year, results, performance });
+      const url = URL.createObjectURL(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `BEAST-report-${place.stateCode}-${year}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setReportError("The PDF could not be generated. Try downloading it again.");
+    } finally {
+      setReportBusy(false);
+    }
   }
   function exportEmissions() {
     if (!data) return;
@@ -111,7 +120,8 @@ export function LocationEnergy({ place, year, results, rows, reportInputs }: { p
     const a = document.createElement("a"); a.href = url; a.download = `equipment-co2e-${place.stateCode}-${year}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <><AnnualScorecard results={results} performance={performance} location={`${place.name}, ${place.state}`} year={year} loading={loading} ready={ready}
-      reportAction={reportInputs && <button type="button" className="button primary" onClick={downloadReport} disabled={!ready || !results.length}><Download size={16}/>Download report</button>}>
+      reportAction={<button type="button" className="button primary" onClick={() => void downloadReport()} disabled={!ready || !results.length || reportBusy}><Download size={16}/>{reportBusy ? "Generating PDF…" : "Download PDF report"}</button>}>
+      {reportError && <p role="alert" className="energy-status">{reportError}</p>}
       <div className="scorecard-sources"><label><input type="checkbox" checked={manualEnabled} onChange={event => { setManualEnabled(event.target.checked); setApplied(null); }}/> Use a manual electricity rate</label>
         {manualEnabled && <><label className="energy-select-label" htmlFor="manual-electricity-rate">Electricity rate ($/kWh)<input id="manual-electricity-rate" type="number" min="0" step="any" placeholder="e.g. 0.15" value={manualRateText} aria-invalid={invalidManualRate} aria-describedby="manual-rate-help" onChange={event => { setManualRateText(event.target.value); setApplied(null); }}/></label><p id="manual-rate-help">{invalidManualRate ? "Enter a rate of zero or greater to load results. " : ""}This rate replaces API electricity pricing. No separate demand or fixed charges are added.</p></>}
       </div>

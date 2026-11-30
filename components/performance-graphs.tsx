@@ -10,12 +10,9 @@ import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartContainer } from "@/components/ui/chart";
 import { scenarioLetter } from "@/lib/equipment";
+import { PERFORMANCE_COLORS as COLORS, PERFORMANCE_METRICS as METRICS, PERFORMANCE_MONTHS as MONTHS, type PerformanceMetric as Metric } from "@/lib/performance-metrics";
 import type { AnnualPerformance } from "@/lib/utility-billing";
 
-const COLORS = ["#2878a1", "#b56b32", "#6d55a1", "#24816c", "#b54869"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const METRICS = { energy: { title: "Modeled site energy", unit: "MMBtu" }, cost: { title: "Estimated utility cost", unit: "USD" }, co2e: { title: "CO₂e emissions", unit: "metric tons CO₂e" } };
-type Metric = keyof typeof METRICS;
 const format = (value: number, metric: Metric) => metric === "cost" ? value.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 }) : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${METRICS[metric].unit}`;
 export function PerformanceGraphs({ performance,labels=[] }: { performance: AnnualPerformance[]; labels?:string[] }) {
   const [metric, setMetric] = useState<Metric>("energy");

@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { PDFDocument, decodePDFRawStream } from "pdf-lib";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url), cache = new Map();
@@ -121,26 +122,38 @@ const pendingHtml = renderToStaticMarkup(createElement(AnnualScorecard, { perfor
 assert.match(pendingHtml, /Load results/);
 assert.doesNotMatch(pendingHtml, /scorecard-scenario/);
 const { analysisReport } = load("lib/analysis-report.ts");
-const { DEFAULT_SCHOOL } = load("lib/school.ts");
 const reportInputs = {
-  school: { ...DEFAULT_SCHOOL, floorAreaFt2: 12345, unoccupiedDeadbandF: 7 },
-  place: { name: "Test <City>", state: "Wisconsin", stateCode: "WI", latitude: 43.1, longitude: -89.4 },
-  year: 2025, weatherHours: rows.length, timezone: "UTC-6", weatherSource: "Fixture",
-  design: { rows: [], basis: "ASHRAE design", metadata: { Design_station: "Fixture Station" }, error: null },
+  location: "Test <City>, Wisconsin", year: 2025,
   results: Array(5).fill(result), performance: Array(5).fill(manual),
-  tariff, manualRate: .15, region, locationEnergy: null,
 };
-const report = analysisReport(reportInputs);
-assert.match(report, /Test &lt;City&gt;/);
-assert.match(report, /Scenario E/);
-assert.equal((report.match(/class="scenario"/g) || []).length, 5);
-assert.match(report, /<td>1,314<\/td>/);
-assert.match(report, /12345/);
-assert.match(report, /Unoccupied thermostat deadband[^<]*<\/th><td>7<\/td>/);
-assert.match(report, /Fixture Station/);
-assert.match(report, /Manual flat rate/);
-assert.doesNotMatch(report, /<h3>Applied electricity tariff/);
-assert.match(analysisReport({ ...reportInputs, manualRate: undefined, performance: Array(5).fill(performance) }), /<h3>Applied electricity tariff/);
+async function pdfPageText(bytes) {
+  assert.equal(Buffer.from(bytes.subarray(0, 5)).toString(), "%PDF-");
+  const pdf = await PDFDocument.load(bytes);
+  return pdf.getPages().map(page => page.node.Contents().asArray().flatMap(ref => {
+    const operators = Buffer.from(decodePDFRawStream(pdf.context.lookup(ref)).decode()).toString("latin1");
+    return [...operators.matchAll(/<([\dA-F]+)> Tj/g)].map(([, hex]) => Buffer.from(hex, "hex").toString("latin1"));
+  }).join("\n"));
+}
+const report = await pdfPageText(await analysisReport(reportInputs));
+assert.equal(report.length, 7);
+assert.match(report[0], /Test <City>, Wisconsin/);
+assert.match(report[0], /Annual system tradeoffs/);
+assert.match(report[0], /\$1,314/);
+assert.match(report[1], /Monthly system tradeoffs/);
+for (const page of report.slice(0, 2)) {
+  assert.match(page, /Modeled site energy/);
+  assert.match(page, /Estimated utility cost/);
+  assert.match(page, /CO2e emissions/);
+}
+assert.match(report[1], /Jan[\s\S]*Dec/);
+assert.match(report[6], /Scenario E scorecard/);
+assert.match(report[6], /Known unmet heating \/ cooling hours/);
+assert.doesNotMatch(report.join("\n"), /assumptions|Manual electricity rate|Applied electricity tariff|Building inputs/i);
+const unavailable = annualPerformance(result, rows, undefined, undefined);
+const incompleteReport = await pdfPageText(await analysisReport({ ...reportInputs, results: [result], performance: [unavailable] }));
+assert.match(incompleteReport[0], /Unavailable/);
+assert.doesNotMatch(incompleteReport[0], /\$0/);
+assert.equal(incompleteReport[1].match(/Monthly data unavailable/g)?.length, 2);
 const html = render(Array(5).fill(performance));
 assert.match(html, /Scenario E/);
 assert.match(html, /Heat Pump Cooling \+ Electric Resistance Heating/); assert.match(html, /Compare annual performance/); assert.match(html, /Monthly performance/);
