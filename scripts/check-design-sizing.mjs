@@ -21,7 +21,7 @@ function load(path){
 
 const {nearestDesignStations}=load('lib/ashrae-design-stations.ts');
 const {buildDesignSizing,designCoolingWeather,DESIGN_DRY_BULB_MULTIPLIERS}=load('lib/design-sizing.ts');
-const {DEFAULT_SCHOOL,simulateSchool,validateSchool,humidityRatio,celsius}=load('lib/school.ts');
+const {DEFAULT_SCHOOL,SCHOOL_FIELDS,simulateSchool,validateSchool,humidityRatio,celsius}=load('lib/school.ts');
 const {wetBulbF}=load('lib/mixed-air.ts');
 const {sunVector}=load('lib/solar.ts');
 const {simulateEquipment,autosizePackaged,equipmentResultsCsv,equipmentComparisonCsv}=load('lib/equipment-model.ts');
@@ -126,7 +126,8 @@ const html=renderToStaticMarkup(createElement(DesignSizingSummary,{design:respon
 assert.match(html,/ASHRAE 2017/);assert.match(html,/Cooling 1%/);assert.match(html,/Heating 99%/);assert.match(html,/design-weather-station/);
 const {AnalysisAssumptions}=load('components/analysis-assumptions.tsx');
 const inputHtml=renderToStaticMarkup(createElement(AnalysisAssumptions,{school:DEFAULT_SCHOOL,onSchool:()=>{}}));
-assert.equal((inputHtml.match(/<details/g)||[]).length,2);assert.match(inputHtml,/<select[^>]*id="input-coolingDesignPercent"/);assert.match(inputHtml,/<option value="1" selected="">1%/);
+assert.deepEqual([...inputHtml.matchAll(/<details class="assumption-section"><summary>([^<]+)<\/summary>/g)].map(match=>match[1]),SCHOOL_FIELDS.map(group=>group.title));
+assert.match(inputHtml,/<select[^>]*id="input-coolingDesignPercent"/);assert.match(inputHtml,/<option value="1" selected="">1%/);
 assert.doesNotMatch(inputHtml,/<fieldset[^>]*disabled|type="radio"/);
 assert.match(inputHtml,/id="input-windowU"[^>]*value="0.5"/);
 assert.match(inputHtml,/<select[^>]*id="input-wall-material"/);

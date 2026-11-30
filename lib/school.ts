@@ -12,7 +12,7 @@ import { AIR_VOLUME_CAPACITY_BTU_F_FT3, AREAL_CAPACITY_TO_BTU_F_FT2, AREAL_CONDU
 import { RADIANT_FRACTION, RTS_SOURCE, conductionTimeFactors, radiantTimeFactors, rtsDesignSensible, type DesignSensibleGains } from "./radiant-time-series";
 import { solarGains, type SolarLocation } from "./solar";
 
-export const MODEL_VERSION = "building-rts-2.9";
+export const MODEL_VERSION = "building-rts-2.10";
 export const BTU_PER_WH = 3.412141633;
 const PRESSURE_PA = 101325;
 export const SLAB_F2_OPTIONS = [
@@ -34,7 +34,7 @@ export const DEFAULT_SCHOOL = {
   rtsMassClass: 0, rtsCarpetPercent: 0,
   lightingRadiantPercent: 55, equipmentRadiantPercent: 30,
   heatingF: 70, coolingF: 75, setbackHeatingF: 60, setbackCoolingF: 85, indoorRh: 50,
-  thermostatDeadbandF: 2,
+  thermostatDeadbandF: 2, unoccupiedDeadbandF: 5,
   minimumCompressorOnMinutes: 20,
   people: 1200, startHour: 7, endHour: 17, weekendStartHour: 0, weekendEndHour: 0, summerPercent: 10,
   ceilingFt: 14, infiltrationAch: 0.15, slabF2: 0.73,
@@ -48,7 +48,7 @@ export const DEFAULT_SCHOOL = {
 const OPTIONAL_SCHOOL_FIELDS = [
   "weekendStartHour", "weekendEndHour", "windowU", "interiorMassKjM2K", "interiorMassCouplingWm2K",
   "wallCapacityKjM2K", "roofCapacityKjM2K", "windowCapacityKjM2K", "slabCapacityKjM2K",
-  "rtsMassClass", "rtsCarpetPercent", "lightingRadiantPercent", "equipmentRadiantPercent",
+  "rtsMassClass", "rtsCarpetPercent", "lightingRadiantPercent", "equipmentRadiantPercent", "unoccupiedDeadbandF",
 ] as const;
 type AddedSchoolField = (typeof OPTIONAL_SCHOOL_FIELDS)[number];
 export type SchoolAssumptions = Omit<typeof DEFAULT_SCHOOL, AddedSchoolField> & Partial<Pick<typeof DEFAULT_SCHOOL, AddedSchoolField>> & {
@@ -122,7 +122,8 @@ export const SCHOOL_FIELDS: { title: string; fields: SchoolField[] }[] = [
   ] },
   { title: "Indoor conditions", fields: [
     { key: "minimumCompressorOnMinutes", label: "Minimum compressor ON-time", unit: "minutes per hour; 0 disables cutoff", min: 0, max: 60, step: 1 },
-    { key: "thermostatDeadbandF", label: "Thermostat deadband (+/-)", unit: "°F", min: 0, max: 5, step: 0.5 },
+    { key: "thermostatDeadbandF", label: "Occupied thermostat deadband (±)", unit: "°F", min: 0, max: 5, step: 0.5 },
+    { key: "unoccupiedDeadbandF", label: "Unoccupied thermostat deadband (±)", unit: "°F", min: 0, max: 10, step: 0.5 },
     { key: "heatingF", label: "Occupied heating setpoint", unit: "°F", min: 40, max: 85, step: 1 },
     { key: "coolingF", label: "Occupied cooling setpoint", unit: "°F", min: 60, max: 100, step: 1 },
     { key: "setbackHeatingF", label: "Unoccupied heating setpoint", unit: "°F", min: 35, max: 85, step: 1 },
@@ -323,6 +324,7 @@ export function simulateSchool(rows: ClimateRow[], a: SchoolAssumptions, site?: 
   const weekdayHours = [a.startHour, a.endHour] as const;
   const weekendHours = [a.weekendStartHour ?? DEFAULT_SCHOOL.weekendStartHour, a.weekendEndHour ?? DEFAULT_SCHOOL.weekendEndHour] as const;
   const week = [weekendHours, weekdayHours, weekdayHours, weekdayHours, weekdayHours, weekdayHours, weekendHours];
+  const unoccupiedDeadbandF = a.unoccupiedDeadbandF ?? DEFAULT_SCHOOL.unoccupiedDeadbandF;
   // Apply cyclic factors only to complete design-day profiles.
   const coolingRts = designDay === "cooling" && rows.length === 24 && rows.every((row, hour) =>
     row.hour === hour && row.minute === rows[0].minute && row.day === rows[0].day
@@ -343,8 +345,8 @@ export function simulateSchool(rows: ClimateRow[], a: SchoolAssumptions, site?: 
     const occupants = a.people * fraction;
     const ventilation = occupied ? occupants * a.ventilationPerson + area * a.ventilationArea : 0;
     const outdoorAirCfm = infiltration + ventilation;
-    // The annual calculation uses the deadband. Design sizing uses the entered temperatures.
-    const band = designDay ? 0 : a.thermostatDeadbandF;
+    // Annual loads use the band for the active occupancy period. Design uses entered temperatures.
+    const band = designDay ? 0 : occupied ? a.thermostatDeadbandF : unoccupiedDeadbandF;
     const heatSetpoint = (designDay === "heating" ? a.heatingF : occupied ? a.heatingF : a.setbackHeatingF) - band;
     const coolSetpoint = (occupied || coolingRts ? a.coolingF : a.setbackCoolingF) + band;
     const tempF = row.temperature !== null && Number.isFinite(row.temperature) && row.temperature >= -100 && row.temperature <= 100 ? fahrenheit(row.temperature) : null;
@@ -490,7 +492,8 @@ export function schoolCsv(rows: SchoolRow[], a: SchoolAssumptions, location: str
     Interior_mass_reference: INTERNAL_MASS_SOURCE,
     Schedule: "Weekday and weekend occupied periods; June-August occupancy factor; no holidays; fixed local standard time; no Feb 29",
     Thermostat_deadband_F: a.thermostatDeadbandF,
-    Thermostat_control: "Annual sensible loads use heating setpoint minus deadband and cooling setpoint plus deadband, including setbacks; humidity control remains active; design sizing uses entered setpoints without this allowance. Hourly loads do not resolve starts or minimum off-times.",
+    Unoccupied_thermostat_deadband_F: a.unoccupiedDeadbandF ?? DEFAULT_SCHOOL.unoccupiedDeadbandF,
+    Thermostat_control: "Annual sensible loads use the heating setpoint minus and the cooling setpoint plus the band for the active occupancy period. Thermostat_deadband_F is the occupied band. Humidity control remains active. Design sizing uses entered setpoints. Hourly loads do not resolve starts or minimum off-times.",
     Solar_method: "Sup3rCC DHI/DNI/GHI W/m2; NOAA solar position at hourly midpoint; vertical walls use DNI projection + DHI/2 + ground reflectance x GHI/2; horizontal roof uses GHI; glazing SHGC and sol-air forcing; enabled heat storage delays sensible gains",
     Solar_latitude: site?.latitude ?? "", Solar_longitude: site?.longitude ?? "", Solar_UTC_offset: site?.utcOffset ?? "",
     Envelope_UA_BTU_hr_F: envelopeUA(a), Slab_F2_BTU_hr_ft_F: a.slabF2,

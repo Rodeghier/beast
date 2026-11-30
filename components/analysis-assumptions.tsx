@@ -72,44 +72,46 @@ function MaterialProperties({ school }: { school: SchoolAssumptions }) {
   </details>;
 }
 
-export function AnalysisAssumptions({ school, onSchool, ref, summerOccupancyEditable = true }: {
+export function AnalysisAssumptions({ school, onSchool, geometryPanelRef, summerOccupancyEditable = true }: {
   school: SchoolAssumptions; onSchool: (value: SchoolAssumptions) => void;
-  ref?: Ref<HTMLDetailsElement>;
+  geometryPanelRef?: Ref<HTMLDetailsElement>;
   summerOccupancyEditable?: boolean;
 }) {
-  // ComStock averages can have fractional precision between the form's original increments.
-  return <details ref={ref} className="analysis-assumptions" onInvalidCapture={event => { event.currentTarget.open = true; }}>
-    <summary><span>Building characteristics and assumptions</span></summary>
-    <div className="assumptions-body">
-      <p className="assumption-intro">Total floor area includes all conditioned floors. Floors have equal areas; conditioned height is per floor.</p>
-      <p className="assumption-intro">The thermostat deadband allows heating below its setpoint minus the band and cooling above its setpoint plus the band. Humidity control stays active. Design sizing uses the entered setpoints. Hourly results do not resolve individual compressor starts or minimum off-times.</p>
-      <p className="assumption-intro">Packaged compressors stay off when their calculated total ON-time is below the minimum minutes per hour, including humidity-only cooling calls. Fans retain their ventilation schedule. Unserved loads are reported as unmet.</p>
-      <fieldset className="assumptions-values"><legend className="sr-only">Building input values</legend>
-        {SCHOOL_FIELDS.map(group => <fieldset className="assumption-group" key={group.title}>
-          <legend>{group.title}</legend>
-          {group.title === "ASHRAE design sizing" && <p className="assumption-intro">The Radiant Time Series (RTS) construction class and carpet coverage affect peak cooling. Annual loads use the editable heat capacities in the envelope section.</p>}
-          {group.title === "Occupancy schedule" && <p className="assumption-intro">Matching start and end hours mark a closed period. An end before the start continues into the next day. June–August occupancy can be reduced for schools.</p>}
-          {group.title === "Envelope and outdoor air" && <>
-            <p className="assumption-intro">Changing a material sets its assembly U-value or slab F₂ and heat capacity. Both can be edited.</p>
-            {school.construction && <p className="assumption-intro">ComStock construction defaults for {school.construction.buildingType} in {school.construction.county}, {school.construction.state}. <a href={COMSTOCK_CONSTRUCTION_SOURCE} target="_blank" rel="noreferrer">ComStock construction methods</a>{school.construction.buildingType === "Grocery" && <> · <a href={SUPERMARKET_ROOF_SOURCE} target="_blank" rel="noreferrer">PNNL grocery roof template</a></>}</p>}
-            {ENVELOPE_SURFACES.map(surface => {
-              const { coefficient, capacity } = ENVELOPE_FIELDS[surface];
-              const fields = group.fields.filter(field => field.key === coefficient || field.key === capacity);
-              return <div key={surface} className="assumption-grid envelope-material-row">
-                <MaterialInput school={school} onSchool={onSchool} surface={surface}/>
-                {fields.map(field => <AssumptionInput key={field.key} school={school} onSchool={onSchool} field={field}/>)}
-              </div>;
-            })}
-            <MaterialProperties school={school}/>
-            <p className="assumption-intro">{school.interiorMassSource ? <>Interior thermal mass default · {school.interiorMassSource}. </> : <>Interior thermal mass represents partitions, elevated floors and furnishings. </>}{school.construction?.interiorMassAreaRatio !== undefined && <>Reported surface area per floor area is {school.construction.interiorMassAreaRatio}. <a href={INTERNAL_MASS_SOURCE} target="_blank" rel="noreferrer">OpenStudio prototype reference</a></>}</p>
-          </>}
-          <div className="assumption-grid">{group.fields.filter(field => !ENVELOPE_SURFACES.some(surface => {
+  return <section className="analysis-assumptions" aria-labelledby="building-assumptions-heading">
+    <h2 id="building-assumptions-heading">Building characteristics and assumptions</h2>
+    {SCHOOL_FIELDS.map(group => <details key={group.title} className="assumption-section"
+      ref={group.title === "Building size and geometry" ? geometryPanelRef : undefined}
+      onInvalidCapture={event => { event.currentTarget.open = true; }}>
+      <summary>{group.title}</summary>
+      <fieldset className="assumptions-values">
+        <legend className="sr-only">{group.title}</legend>
+        {group.title === "ASHRAE design sizing" && <p className="assumption-intro">The Radiant Time Series (RTS) construction class and carpet coverage affect peak cooling. Annual loads use the editable heat capacities in the envelope section.</p>}
+        {group.title === "Building size and geometry" && <p className="assumption-intro">Total floor area includes all conditioned floors. Floors have equal areas. Conditioned height is per floor.</p>}
+        {group.title === "Indoor conditions" && <>
+          <p className="assumption-intro">Heating starts below the active setpoint minus its deadband. Sensible cooling starts above the active setpoint plus its deadband. Humidity control stays active, and design sizing uses the entered setpoints directly.</p>
+          <p className="assumption-intro">Packaged compressors skip calls below the minimum minutes per hour, including humidity-only cooling. Fans retain their ventilation schedule. Hourly results report unmet loads without resolving individual starts or off-times.</p>
+        </>}
+        {group.title === "Occupancy schedule" && <p className="assumption-intro">Matching start and end hours mark a closed period. An end before the start continues into the next day. June–August occupancy can be reduced for schools.</p>}
+        {group.title === "Envelope and outdoor air" && <>
+          <p className="assumption-intro">Changing a material sets its assembly U-value or slab F₂ and heat capacity. Both can be edited.</p>
+          {school.construction && <p className="assumption-intro">ComStock construction defaults for {school.construction.buildingType} in {school.construction.county}, {school.construction.state}. <a href={COMSTOCK_CONSTRUCTION_SOURCE} target="_blank" rel="noreferrer">ComStock construction methods</a>{school.construction.buildingType === "Grocery" && <> · <a href={SUPERMARKET_ROOF_SOURCE} target="_blank" rel="noreferrer">PNNL grocery roof template</a></>}</p>}
+          {ENVELOPE_SURFACES.map(surface => {
             const { coefficient, capacity } = ENVELOPE_FIELDS[surface];
-            return field.key === coefficient || field.key === capacity;
-          })).map(field => <AssumptionInput key={field.key} school={school} onSchool={onSchool} field={field}
-            disabled={field.key === "summerPercent" && !summerOccupancyEditable}/>)}</div>
-        </fieldset>)}
+            const fields = group.fields.filter(field => field.key === coefficient || field.key === capacity);
+            return <div key={surface} className="assumption-grid envelope-material-row">
+              <MaterialInput school={school} onSchool={onSchool} surface={surface}/>
+              {fields.map(field => <AssumptionInput key={field.key} school={school} onSchool={onSchool} field={field}/>)}
+            </div>;
+          })}
+          <MaterialProperties school={school}/>
+          <p className="assumption-intro">{school.interiorMassSource ? <>Interior thermal mass default · {school.interiorMassSource}. </> : <>Interior thermal mass represents partitions, elevated floors and furnishings. </>}{school.construction?.interiorMassAreaRatio !== undefined && <>Reported surface area per floor area is {school.construction.interiorMassAreaRatio}. <a href={INTERNAL_MASS_SOURCE} target="_blank" rel="noreferrer">OpenStudio prototype reference</a></>}</p>
+        </>}
+        <div className="assumption-grid">{group.fields.filter(field => !ENVELOPE_SURFACES.some(surface => {
+          const { coefficient, capacity } = ENVELOPE_FIELDS[surface];
+          return field.key === coefficient || field.key === capacity;
+        })).map(field => <AssumptionInput key={field.key} school={school} onSchool={onSchool} field={field}
+          disabled={field.key === "summerPercent" && !summerOccupancyEditable}/>)}</div>
       </fieldset>
-    </div>
-  </details>;
+    </details>)}
+  </section>;
 }

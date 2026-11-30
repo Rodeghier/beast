@@ -73,7 +73,7 @@ export default function Home() {
   const [school, setSchool] = useState<SchoolAssumptions>(() => applyEnvelopeDefaults(DEFAULT_SCHOOL, interiorMassDefaults("PrimarySchool")));
   const [comstockType, setComstockType] = useState("");
   const [summerOccupancyEditable, setSummerOccupancyEditable] = useState(true);
-  const assumptionsPanel = useRef<HTMLDetailsElement>(null);
+  const geometryPanel = useRef<HTMLDetailsElement>(null);
   function applyComstock(buildingType: string, assumptions: Partial<SchoolAssumptions>) {
     setComstockType(buildingType);
     if (!Object.keys(assumptions).length) return;
@@ -82,7 +82,7 @@ export default function Home() {
     const summerPercent = isSchool ? assumptions.summerPercent ?? DEFAULT_SCHOOL.summerPercent : 100;
     const mass = interiorMassDefaults(buildingType, assumptions.construction?.interiorMassAreaRatio);
     setSchool(current => applyEnvelopeDefaults(current, { ...mass, ...assumptions, summerPercent }));
-    if (assumptionsPanel.current) assumptionsPanel.current.open = true;
+    if (geometryPanel.current) geometryPanel.current.open = true;
   }
   // Engineering pipeline step 1: weather + assumptions -> hourly building loads.
   // useMemo recomputes when the listed input objects change; it is a performance cache.
@@ -293,7 +293,7 @@ export default function Home() {
         {place && (stage === "located" || stage === "ready" || stage === "error") && <section className="location-resolution" role="status"><strong>Location resolved</strong><span>{place.name}, {place.state}{place.county ? ` · ${place.county}` : ""}</span><span>{coordinate(place.latitude, true)} · {coordinate(place.longitude)}</span></section>}
         {place && (stage === "located" || stage === "ready" || stage === "error") && <ComstockInputs key={`comstock-${place.id}-${place.stateCode}`} place={place} selectedType={comstockType} onSelect={applyComstock}/>}
         <form onSubmit={e => { e.preventDefault(); void continueToResults(); }}>
-          <AnalysisAssumptions ref={assumptionsPanel} school={school} onSchool={setSchool} summerOccupancyEditable={summerOccupancyEditable}/>
+          <AnalysisAssumptions geometryPanelRef={geometryPanel} school={school} onSchool={setSchool} summerOccupancyEditable={summerOccupancyEditable}/>
           <EquipmentScenarios choices={systems} onChange={updateSystem} results={[]} active={activeSystem} onActive={setActiveSystem} onAdd={() => setSystems(current => current.length < 3 ? [...current, newScenario()] : current)} onRemove={index => { setSystems(current => current.length > 1 ? current.filter((_, i) => i !== index) : current); setActiveSystem(0); }}/>
           <div className="continue-actions">{error && place && <p className="model-error" role="alert">{error}</p>}{place && (stage === "located" || stage === "ready" || stage === "error") && <button className="button primary" type="submit" disabled={busy}>Continue to Results<ArrowRight size={18}/></button>}</div>
         </form></TabsContent>

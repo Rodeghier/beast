@@ -188,7 +188,10 @@ console.log('Equipment checks passed: source heating fits and nominal power, inf
 
 const {AnalysisAssumptions}=load('components/analysis-assumptions.tsx');
 const buildingHtml=renderToStaticMarkup(createElement(AnalysisAssumptions,{school:DEFAULT_SCHOOL,onSchool:()=>{}}));
-assert.match(buildingHtml,/<details class="analysis-assumptions"/);
+assert.match(buildingHtml,/<section class="analysis-assumptions"/);
+assert.match(buildingHtml,/<details class="assumption-section"><summary>Indoor conditions<\/summary>/);
+assert.match(buildingHtml,/id="input-thermostatDeadbandF"[^>]*value="2"/);
+assert.match(buildingHtml,/id="input-unoccupiedDeadbandF"[^>]*value="5"/);
 assert.doesNotMatch(buildingHtml,/Use defaults|Modify values|class="assumptions-values" disabled/);
 // Geometry is editable through the existing building panel and carried into
 // equipment sizing and exported metadata, rather than being display-only.

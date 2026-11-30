@@ -200,6 +200,8 @@ The total conditioned floor area is `floorAreaFt2` in `DEFAULT_SCHOOL`, initiall
 
 `DEFAULT_SCHOOL` contains thermostat, occupancy, outdoor-air, internal-gain and solar-geometry assumptions. `SCHOOL_FIELDS` provides form labels, units, limits and input increments. If you add an editable assumption, you need its model field and its form definition, not just a new textbox.
 
+Annual loads use separate editable thermostat deadbands in Indoor conditions. The occupied default is ±2 °F. The unoccupied default is ±5 °F, applied to the setback temperatures. With the default 60 °F heating and 85 °F cooling setbacks, the effective unoccupied thresholds are 55 °F and 90 °F. Design sizing uses the entered setpoints directly.
+
 `validateSchool` checks individual ranges and relationships. Heating setpoints must be below cooling setpoints. Unoccupied conditions must represent setbacks in the expected direction. Occupied start time must precede the end time. A returned string is the reason an input set cannot be used; a returned null means the assumptions passed these checks.
 
 ### One hour through simulateSchool

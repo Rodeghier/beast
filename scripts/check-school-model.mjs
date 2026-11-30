@@ -30,10 +30,11 @@ try {
   const { parseClimateCsv, parseCsv } = await moduleFrom("lib/csv.ts");
   const close = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
   const row = (temperature, humidity = 50, rest = {}) => ({ year: 2025, month: 1, day: 7, hour: 12, minute: 0, temperature, humidity, dhi: 0, dni: 0, ghi: 0, ...rest });
-  const bare = { ...m.DEFAULT_SCHOOL, thermostatDeadbandF: 0, people: 0, infiltrationAch: 0, ventilationArea: 0, ventilationPerson: 0, lightingW: 0, equipmentW: 0, windowPercent: 0, roofSolarAbsorptance: 0, wallSolarAbsorptance: 0 };
+  const bare = { ...m.DEFAULT_SCHOOL, thermostatDeadbandF: 0, unoccupiedDeadbandF: 0, people: 0, infiltrationAch: 0, ventilationArea: 0, ventilationPerson: 0, lightingW: 0, equipmentW: 0, windowPercent: 0, roofSolarAbsorptance: 0, wallSolarAbsorptance: 0 };
   // Independent heat balance at/beyond the default +/-2 F control edges.
-  const banded = { ...bare, thermostatDeadbandF: 2 };
+  const banded = { ...bare, thermostatDeadbandF: 2, unoccupiedDeadbandF: 5 };
   assert.equal(m.DEFAULT_SCHOOL.thermostatDeadbandF, 2);
+  assert.equal(m.DEFAULT_SCHOOL.unoccupiedDeadbandF, 5);
   const bandRows = m.simulateSchool([67, 68, 69, 76, 77, 78].map(f => row(m.celsius(f), 0)), banded);
   assert.deepEqual(bandRows.map(r => r.heatingSetpointF), [68, 68, 68, 68, 68, 68]);
   assert.ok(bandRows.every(r => r.coolingSetpointF === 77));
@@ -44,8 +45,17 @@ try {
   close(bandRows[5].sensibleCooling, -bandUa);
   // Signed balances retain the band when equipment adds supply-fan heat.
   close(bandRows[3].coolBalance, -bandUa);
-  const setback = m.simulateSchool([row(m.celsius(70), 0, { hour: 0 })], banded)[0];
-  assert.equal(setback.heatingSetpointF, 58); assert.equal(setback.coolingSetpointF, 87);
+  const setbackWeather = [54, 55, 90, 91].map(f => row(m.celsius(f), 0, { hour: 0 }));
+  const setbacks = m.simulateSchool(setbackWeather, banded);
+  assert.ok(setbacks.every(r => !r.occupied && r.heatingSetpointF === 55 && r.coolingSetpointF === 90));
+  close(setbacks[0].heating, bandUa);
+  assert.ok(setbacks.slice(1).every(r => r.heating === 0));
+  assert.ok(setbacks.slice(0, 3).every(r => r.sensibleCooling === 0));
+  close(setbacks[3].sensibleCooling, -bandUa);
+  assert.deepEqual(m.simulateSchool(setbackWeather, { ...banded, unoccupiedDeadbandF: undefined }), setbacks);
+  const weekendWeather = [row(m.celsius(70), 0, { day: 11 })];
+  assert.equal(m.simulateSchool(weekendWeather, { ...banded, unoccupiedDeadbandF: 7 })[0].heatingSetpointF, 53);
+  assert.equal(m.simulateSchool(weekendWeather, { ...banded, weekendStartHour: 7, weekendEndHour: 17 })[0].heatingSetpointF, 68);
   for (const mode of ['heating', 'cooling']) {
     const weather = [row(m.celsius(mode === 'heating' ? 0 : 100), 50)];
     assert.deepEqual(m.simulateSchool(weather, banded, null, mode), m.simulateSchool(weather, bare, null, mode));
@@ -53,9 +63,11 @@ try {
   const humid = m.simulateSchool([row(m.celsius(75), 0)], { ...banded, people: 10, sensiblePerson: 0 })[0];
   assert.equal(humid.sensibleCooling, 0); assert.ok(humid.latentCooling < 0);
   for (const thermostatDeadbandF of [-1, 6, NaN, Infinity, undefined]) assert.ok(m.validateSchool({ ...bare, thermostatDeadbandF }));
+  for (const unoccupiedDeadbandF of [-1, 11, NaN, Infinity]) assert.ok(m.validateSchool({ ...bare, unoccupiedDeadbandF }));
   const bandCsv = parseCsv(m.schoolCsv(bandRows, banded, 'Test', 'UTC'));
   const bandMetadata = Object.fromEntries(bandCsv[0].map((key, i) => [key, bandCsv[1][i]]));
   assert.equal(bandMetadata.Thermostat_deadband_F, '2');
+  assert.equal(bandMetadata.Unoccupied_thermostat_deadband_F, '5');
   assert.match(bandMetadata.Thermostat_control, /do not resolve starts/);
   const node = [{capacity:100,toZone:100,toOutdoor:0}];
   const airOnly = mass.thermalMassHour([], [], [], 100, 60, 0, 70, 75, {capacity:50,previousF:60});
