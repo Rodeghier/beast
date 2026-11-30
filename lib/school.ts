@@ -473,13 +473,13 @@ export function summarizeLoads(rows: SchoolRow[]) {
 
 // Write assumptions/metadata first, then the hourly table. Formatting to four
 // decimal places happens only in the export, not in the load calculations.
-export function schoolCsv(rows: SchoolRow[], a: SchoolAssumptions, location: string, zone: string, site?: SolarLocation | null): string {
+export function schoolCsvMetadata(a: SchoolAssumptions, location: string, zone: string, site?: SolarLocation | null): Record<string, string | number> {
   const wallArea = slabPerimeterFt(a) * a.stories * a.ceilingFt;
   const windowArea = wallArea * a.windowPercent / 100;
   const opaqueWallArea = wallArea - windowArea;
   const windowU = a.windowU ?? DEFAULT_SCHOOL.windowU;
   const construction = a.construction;
-  const metadata: Record<string, string | number> = {
+  return {
     Model: MODEL_VERSION, Location: location, Time: zone, Floor_area_ft2: a.floorAreaFt2,
     Number_of_floors: a.stories, Building_footprint_ft2: a.floorAreaFt2 / a.stories,
     Conditioned_volume_ft3: a.floorAreaFt2 * a.ceilingFt,
@@ -531,6 +531,10 @@ export function schoolCsv(rows: SchoolRow[], a: SchoolAssumptions, location: str
     Construction_material_references: `${MATERIAL_PROPERTY_SOURCE} | ${WOOD_FRAMING_SOURCE} | ${FLOAT_GLASS_SOURCE}`,
     Construction_heat_capacity_basis: "Representative layer density times specific heat times thickness times area fraction. The model uses the editable capacities, with 25% of the ground slab capacity coupled to the zone.",
   };
+}
+
+export function schoolCsv(rows: SchoolRow[], a: SchoolAssumptions, location: string, zone: string, site?: SolarLocation | null): string {
+  const metadata = schoolCsvMetadata(a, location, zone, site);
   const escape = (v: unknown) => v === null || v === undefined ? "" : `"${String(v).replace(/"/g, '""')}"`;
   const line = (values: unknown[]) => values.map(escape).join(",");
   const precision = (v: number | null) => v === null ? null : Number(v.toFixed(4));

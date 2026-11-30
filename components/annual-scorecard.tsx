@@ -4,18 +4,18 @@
  * Unavailable inputs remain visible as unavailable rather than zero.
  */
 
-import { scenarioName, BOILER_FUEL_NAMES } from "@/lib/equipment";
+import { scenarioName, scenarioLetter, BOILER_FUEL_NAMES } from "@/lib/equipment";
 import type { EquipmentResult } from "@/lib/equipment-model";
 import type { AnnualPerformance } from "@/lib/utility-billing";
 import { PerformanceGraphs } from "./performance-graphs";
 import { EndUseBreakdown } from "./end-use-breakdown";
 const number=(v:number|null|undefined,digits=0)=>v==null?"Unavailable":v.toLocaleString(undefined,{maximumFractionDigits:digits});
 const money=(v:number)=>v.toLocaleString(undefined,{style:"currency",currency:"USD",maximumFractionDigits:0});
-export function AnnualScorecard({results,performance,location,year,loading,ready=true,children}:{results:EquipmentResult[];performance:AnnualPerformance[];location:string;year:number;loading:boolean;ready?:boolean;children?:React.ReactNode}){
- return <section className="annual-scorecard" aria-label="Annual performance scorecard"><span className="eyebrow">BEAST RESULTS · {year}</span><h2>Annual performance scorecard</h2><p>{location} · Modeled site energy, utility cost and CO₂e</p>{children}
+export function AnnualScorecard({results,performance,location,year,loading,ready=true,reportAction,children}:{results:EquipmentResult[];performance:AnnualPerformance[];location:string;year:number;loading:boolean;ready?:boolean;reportAction?:React.ReactNode;children?:React.ReactNode}){
+ return <section className="annual-scorecard" aria-label="Annual performance scorecard"><header className="comparison-heading"><div><span className="eyebrow">BEAST RESULTS · {year}</span><h2>Annual performance scorecard</h2><p>{location} · Modeled site energy, utility cost and CO₂e</p></div>{reportAction}</header>{children}
  {loading&&<p role="status">Retrieving utility and EPA data…</p>}
- {!ready?<p className="results-prompt" role="status">Select <strong>Load results</strong> to view scorecards and graphs. Missing performance inputs remain unavailable.</p>:<>
- {results.map((r,i)=>{const p=performance[i],s=r.summary;if(!p)return null;return <div className="scorecard-scenario" key={i}><h3>{scenarioName(r.scenario)}</h3>
+ {!ready?<p className="results-prompt" role="status">Select <strong>Load results</strong> to view scorecards and graphs{reportAction && " and enable the report download"}. Missing performance inputs remain unavailable.</p>:<>
+ {results.map((r,i)=>{const p=performance[i],s=r.summary;if(!p)return null;return <div className="scorecard-scenario" key={i}><h3>Scenario {scenarioLetter(i)} · {scenarioName(r.scenario)}</h3>
 
  {!!(s.unknownHeatingHours+s.unknownCoolingHours)&&<p className="model-error">Incomplete performance data: {number(s.unknownHeatingHours)} heating and {number(s.unknownCoolingHours)} cooling hours remain unavailable. Annual totals require complete hourly energy.</p>}
  <div className="scorecard-grid"><div><span>Annual energy consumption</span><strong>{number(p.energy,1)}{p.energy!==null&&<small>MMBtu site energy</small>}</strong><p>{p.reason||`${number(s.electricity)} kWh electricity + ${s.boilerFuelUnit?`${number(s.boilerFuelConsumption,1)} ${s.boilerFuelUnit} ${BOILER_FUEL_NAMES[r.scenario.boilerFuel??"natural-gas"]}`:`${number(s.gasTherms,1)} therms gas`}`}</p></div>

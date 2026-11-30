@@ -120,7 +120,29 @@ const render = (metrics, results = metrics.map(() => result)) => renderToStaticM
 const pendingHtml = renderToStaticMarkup(createElement(AnnualScorecard, { performance: [], results: [result], location: "Test City, WI", year: 2025, loading: false, ready: false }));
 assert.match(pendingHtml, /Load results/);
 assert.doesNotMatch(pendingHtml, /scorecard-scenario/);
-const html = render([performance, performance, performance]);
+const { analysisReport } = load("lib/analysis-report.ts");
+const { DEFAULT_SCHOOL } = load("lib/school.ts");
+const reportInputs = {
+  school: { ...DEFAULT_SCHOOL, floorAreaFt2: 12345, unoccupiedDeadbandF: 7 },
+  place: { name: "Test <City>", state: "Wisconsin", stateCode: "WI", latitude: 43.1, longitude: -89.4 },
+  year: 2025, weatherHours: rows.length, timezone: "UTC-6", weatherSource: "Fixture",
+  design: { rows: [], basis: "ASHRAE design", metadata: { Design_station: "Fixture Station" }, error: null },
+  results: Array(5).fill(result), performance: Array(5).fill(manual),
+  tariff, manualRate: .15, region, locationEnergy: null,
+};
+const report = analysisReport(reportInputs);
+assert.match(report, /Test &lt;City&gt;/);
+assert.match(report, /Scenario E/);
+assert.equal((report.match(/class="scenario"/g) || []).length, 5);
+assert.match(report, /<td>1,314<\/td>/);
+assert.match(report, /12345/);
+assert.match(report, /Unoccupied thermostat deadband[^<]*<\/th><td>7<\/td>/);
+assert.match(report, /Fixture Station/);
+assert.match(report, /Manual flat rate/);
+assert.doesNotMatch(report, /<h3>Applied electricity tariff/);
+assert.match(analysisReport({ ...reportInputs, manualRate: undefined, performance: Array(5).fill(performance) }), /<h3>Applied electricity tariff/);
+const html = render(Array(5).fill(performance));
+assert.match(html, /Scenario E/);
 assert.match(html, /Heat Pump Cooling \+ Electric Resistance Heating/); assert.match(html, /Compare annual performance/); assert.match(html, /Monthly performance/);
 assert.match(html, /Annual energy consumption/); assert.match(html, /Annual CO/);
 assert.doesNotMatch(html, /bypass factor|rated COP/);
