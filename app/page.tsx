@@ -294,7 +294,7 @@ export default function Home() {
         {place && (stage === "located" || stage === "ready" || stage === "error") && <ComstockInputs key={`comstock-${place.id}-${place.stateCode}`} place={place} selectedType={comstockType} onSelect={applyComstock}/>}
         <form onSubmit={e => { e.preventDefault(); void continueToResults(); }}>
           <AnalysisAssumptions geometryPanelRef={geometryPanel} school={school} onSchool={setSchool} summerOccupancyEditable={summerOccupancyEditable}/>
-          <EquipmentScenarios choices={systems} onChange={updateSystem} results={[]} active={activeSystem} onActive={setActiveSystem} onAdd={() => setSystems(current => current.length < MAX_EQUIPMENT_COMPARISONS ? [...current, newScenario()] : current)} onRemove={index => { setSystems(current => current.length > 1 ? current.filter((_, i) => i !== index) : current); setActiveSystem(0); }}/>
+          <EquipmentScenarios choices={systems} onChange={updateSystem} results={[]} active={activeSystem} onActive={setActiveSystem} showCoolingReferences onAdd={() => setSystems(current => current.length < MAX_EQUIPMENT_COMPARISONS ? [...current, newScenario()] : current)} onRemove={index => { setSystems(current => current.length > 1 ? current.filter((_, i) => i !== index) : current); setActiveSystem(0); }}/>
           <div className="continue-actions">{error && place && <p className="model-error" role="alert">{error}</p>}{place && (stage === "located" || stage === "ready" || stage === "error") && <button className="button primary" type="submit" disabled={busy}>Continue to Results<ArrowRight size={18}/></button>}</div>
         </form></TabsContent>
         <TabsContent value="data" className="data-panel">

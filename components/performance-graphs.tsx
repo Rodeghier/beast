@@ -27,7 +27,7 @@ export function PerformanceGraphs({ performance,labels=[] }: { performance: Annu
       </figure>;
     })}</div>
     <div className="monthly-graph-heading"><h3>Monthly performance</h3><label htmlFor="graph-metric">Show<select id="graph-metric" value={metric} onChange={event => setMetric(event.target.value as Metric)}>{(Object.keys(METRICS) as Metric[]).map(key => <option key={key} value={key}>{METRICS[key].title}</option>)}</select></label></div>
-    <p>{METRICS[metric].unit} · Missing data appear as gaps, never as zero.</p>
+    <p>{METRICS[metric].unit}</p>
     <div className="chart-legend">{performance.map((_, i) => <span key={i}><i style={{ background: COLORS[i] }}/>{scenarioLetter(i)} · {labels[i]||`Combination ${i+1}`}</span>)}</div>
     {performance.some(p => p.months.some(m => m[metric] !== null)) ? <ChartContainer className="monthly-performance-graph" config={config}><LineChart accessibilityLayer data={monthly} margin={{ left: 6, right: 16, top: 12, bottom: 8 }}><CartesianGrid vertical={false}/><XAxis dataKey="month"/><YAxis width={70} tickFormatter={v => Number(v).toLocaleString(undefined, { notation: "compact" })}/><Tooltip formatter={(value, name) => [format(Number(value), metric), String(name)]}/>{performance.map((_, i) => <Line key={i} dataKey={`scenario${i}`} name={labels[i]||`Combination ${i+1}`} stroke={COLORS[i]} strokeWidth={2} type="linear" connectNulls={false} isAnimationActive={false}/>)}</LineChart></ChartContainer> : <p className="graph-empty">Select available source data to display this graph.</p>}
   </div>;
