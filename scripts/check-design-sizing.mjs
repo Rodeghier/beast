@@ -85,7 +85,11 @@ for(const heating of ['heat-pump','gas','resistance']){
  const spike=simulateEquipment([...annual,extreme],school,scenario,undefined,smallSizing);
  assert.equal(normal.error,null);assert.equal(spike.error,null);assert.ok(normal.selection);
  assert.equal(spike.selection.count,normal.selection.count);assert.equal(spike.selection.groups[0].model.id,normal.selection.groups[0].model.id);
- assert.equal(spike.heatingCapacityBtuHr,normal.heatingCapacityBtuHr);assert.ok(spike.rows[1].unmetHeating>1e7);
+ assert.equal(spike.heatingCapacityBtuHr,normal.heatingCapacityBtuHr);
+ if(heating==='heat-pump'){
+   assert.ok(spike.backupHeatingCapacityBtuHr>normal.backupHeatingCapacityBtuHr);
+   near(spike.rows[1].unmetHeating,0);
+ }else assert.ok(spike.rows[1].unmetHeating>1e7);
  const unavailable=simulateEquipment(annual,school,scenario);assert.match(unavailable.error,/design-day/);assert.equal(unavailable.selection,null);assert.equal(unavailable.heatingCapacityBtuHr,null);
 }
 const chillerScenario={...newScenario('resistance'),cooling:'air-cooled-chiller'};

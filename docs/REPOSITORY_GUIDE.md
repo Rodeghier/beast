@@ -395,7 +395,7 @@ Fans run through occupied hours and other heating/cooling/ventilation calls, wit
 
 Packaged cooling uses modulating hot gas reheat (MHGRH). The occupied ASHRAE design airside calculation reports design reheat demand. Hourly delivery is limited by the recovery tables, compressor runtime and estimated heat rejection. The model reports unmet reheat and residual overcooling. When the heat-pump compressors are cooling for dehumidification, the airside calculation can use recovered heat to serve the remaining heating demand.
 
-Heat-pump heating requires resistance or natural-gas backup and an explicit outdoor switchover temperature. At or below that temperature, backup replaces heat-pump heating. Backup capacity is based on design heating demand after fan heat, rather than unlimited auxiliary capacity. Natural-gas backup has its own efficiency input.
+Heat-pump heating requires resistance or natural-gas backup and an explicit outdoor switchover temperature. At or below that temperature, backup replaces compressor heating. Above it, backup covers the remaining building heating load after fan heat and heat-pump or recovered heat. Backup capacity is the greater of design heating demand after fan heat and peak simulated backup output. The warmest capacity shortfall compares full-output heating capacity with hourly zone loads before backup or compressor controls. Natural-gas backup has its own efficiency input.
 
 MHGRH uses 2,340 points from catalog tables 74-86, pages 96-119, interpolating ambient DB, entering DB, entering WB and airflow. Recovery is limited by `1.08 * CFM * (maximum reheat leaving DB - maximum evaporator leaving DB)`, compressor runtime and estimated heat rejection. Recovery serves only the same group's reheat demand; compressors off means no recovery. There is no automatic electric or gas supplement. MHGRH adds no separate purchased reheat energy, while compressor input stays in cooling electricity.
 
@@ -434,7 +434,7 @@ For gas at 80% entered heating efficiency, 14,500 BTU/hr of heater output uses 0
 
 For a large commercial boiler, the program selects the smallest CBLE-4D table output that meets the ASHRAE design heating demand after fan-heat credit. On each hour, delivered output is capped at the selected rating, runtime fraction is delivered output divided by rated output, and gas input is delivered boiler output divided by the entered thermal efficiency, which defaults to 90%. Legacy scenarios without that field use manufacturer therms per hour multiplied by runtime fraction. If peak demand exceeds the largest 800 HP output, the largest rating is used and excess demand is recorded as unmet. The building load rows are unchanged. Only on/off firing is modeled; modulating is disabled because firing-rate performance data are not available.
 
-Duty is limited to one. An overloaded unit records unmet heating or component cooling rather than receiving unlimited capacity. The legacy worksheet has no automatic auxiliary or reheat correction. Current scenarios explicitly select backup and reheat as described above. Review unmet hours alongside energy totals: a low-energy case that does not meet the load is not an equivalent service comparison.
+Duty is limited to one. Backup heat serves an overloaded heat pump's remaining heating load. Equipment capacity still limits primary gas and resistance heating and each component of cooling. Review unmet hours alongside energy totals: a low-energy case that does not meet the load is not an equivalent service comparison.
 
 ### Read the stage and cycling charts
 

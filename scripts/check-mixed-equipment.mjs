@@ -85,13 +85,14 @@ try {
  const heatingFixture={...fixture,temperature:celsius(47),temperatureF:47,freeFloatF:70,heating:30000+ratings.fanHeat,coolBalance:-1e6,sensibleCooling:0,latentCooling:0,totalCooling:0};
  const heating=simulateEquipment([heatingFixture],school,newScenario(),selected,{...sizing,rows:[heatingFixture]});near(heating.rows[0].electricity,heat.electricity+ratings.fanKw);near(heating.rows[0].unmetHeating,0);
  // A large occupied winter load is diagnostic only. It cannot enlarge a
- // cooling-selected heat-pump bank, and unmet heat must remain explicit.
+ // cooling-selected heat-pump bank. Backup and capacity diagnostics expose the gap.
  const extremeHeat={...heatingFixture,heating:1e9,heatBalance:1e9};
  const coolingOnly=optimizePackagedBank([fixture,extremeHeat],school,'standard','heat-pump');
  assert.deepEqual(coolingOnly.groups.map(g=>[g.model.id,g.count]),selected.groups.map(g=>[g.model.id,g.count]));
  assert.ok(coolingOnly.designLoading.heating>1);assert.equal(coolingOnly.verifiedHeatingHours,1);
  const heatShortfall=simulateEquipment([extremeHeat],school,newScenario(),coolingOnly,{...sizing,rows:[fixture,extremeHeat]});
- assert.ok(heatShortfall.rows[0].unmetHeating>9e8);assert.ok(Number.isFinite(heatShortfall.rows[0].electricity));
+ assert.ok(heatShortfall.rows[0].heatPumpCapacityShortfall>9e8);
+ near(heatShortfall.rows[0].unmetHeating,0);assert.ok(Number.isFinite(heatShortfall.rows[0].electricity));
  // Constant-output curves isolate airflow from thermal sizing: ventilation
  // above installed supply must not force extra units or erase cooling checks.
  const highVent={...fixture,ventilationCfm:50000};

@@ -148,6 +148,19 @@ for (const page of report.slice(0, 2)) {
 assert.match(report[1], /Jan[\s\S]*Dec/);
 assert.match(report[6], /Scenario E scorecard/);
 assert.match(report[6], /Known unmet heating \/ cooling hours/);
+const heatPumpResult = {
+  ...result, scenario: { ...result.scenario, heating: "heat-pump" },
+  summary: { ...result.summary, backupHeatingBtu: 12_500_000, backupHeatingHours: 83 },
+  heatPumpHeatingLimit: { outdoorF: 24.6, boundaryEstimate: false, evaluatedHours: 1200, unknownHours: 0 },
+};
+const heatPumpReport = await pdfPageText(await analysisReport({ ...reportInputs, results: [heatPumpResult], performance: [manual] }));
+assert.match(heatPumpReport[2], /Warmest heat-pump capacity shortfall/);
+assert.match(heatPumpReport[2], /24.6°F outdoors/);
+assert.match(heatPumpReport[2], /Backup heat delivered \(MMBtu\) \/ operating hours/);
+assert.match(heatPumpReport[2], /12.5 \/ 83/);
+const heatPumpScorecard = render([manual], [heatPumpResult]);
+assert.match(heatPumpScorecard, /Warmest hourly shortfall at 24.6°F outdoors/);
+assert.match(heatPumpScorecard, /12.5 MMBtu across 83 hours/);
 assert.doesNotMatch(report.join("\n"), /assumptions|Manual electricity rate|Applied electricity tariff|Building inputs/i);
 const unavailable = annualPerformance(result, rows, undefined, undefined);
 const incompleteReport = await pdfPageText(await analysisReport({ ...reportInputs, results: [result], performance: [unavailable] }));

@@ -65,7 +65,7 @@ function operationForHour(row:EquipmentHour,source:OperationSource,mode:Utilizat
   }
   const electricity=mode==="cooling"?row.coolingElectricity:row.heatingCompressorElectricity===undefined?row.heatingElectricity:row.heatingCompressorElectricity;
   if(!finite(electricity)||electricity<0)return null;
-  if(mode==="heating"&&row.backupActive)return idleOperation(source); // Backup energy is separate from compressor runtime.
+  if(mode==="heating"&&row.backupActive&&row.heatingCompressorElectricity===undefined)return idleOperation(source);
   if(electricity===0)return idleOperation(source); // A known idle compressor needs no curve evaluation.
   try {
     const detail=row.groupPerformance?JSON.parse(row.groupPerformance):null;

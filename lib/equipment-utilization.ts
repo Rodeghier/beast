@@ -40,7 +40,7 @@ export function equipmentUtilization(result: EquipmentResult, mode: UtilizationM
     // An invalid/unsupported selection is not an idle system. Its samples must
     // remain unavailable even if some component fields happen to contain zero.
     if (result.error) { capacity.push(null); power.push(null); continue; }
-    if (mode === "heating" && result.scenario.heating === "heat-pump" && row.backupActive) {
+    if (mode === "heating" && result.scenario.heating === "heat-pump" && row.backupActive && row.heatingCompressorElectricity === undefined) {
       const known = finite(row.heatingElectricity) && finite(row.deliveredHeating);
       capacity.push(known ? 0 : null); power.push(known ? 0 : null); continue;
     }
@@ -53,9 +53,12 @@ export function equipmentUtilization(result: EquipmentResult, mode: UtilizationM
       capacity.push(percent(row.boilerPartLoadRatio, 1));
       power.push(percent(row.boilerRuntimeFraction, 1));
     } else {
-      const primaryElectricity=result.scenario.heating === "heat-pump"&&result.scenario.airflowMode!=="fixed"&&row.heatingCompressorElectricity!==undefined?row.heatingCompressorElectricity:finite(row.heatingElectricity)?row.heatingElectricity-(row.reheatElectricity??0):null;
-      const delivered = result.scenario.heating === "heat-pump"&&primaryElectricity===0?0:finite(row.deliveredHeating) && finite(row.fanHeat)
-        ? Math.max(0, row.deliveredHeating - row.fanHeat) : null;
+      const heatPump = result.scenario.heating === "heat-pump";
+      const primaryElectricity = heatPump && row.heatingCompressorElectricity !== undefined
+        ? row.heatingCompressorElectricity
+        : finite(row.heatingElectricity) ? row.heatingElectricity - (row.reheatElectricity ?? 0) : null;
+      const delivered = heatPump && primaryElectricity === 0 ? 0 : finite(row.deliveredHeating) && finite(row.fanHeat)
+        ? Math.max(0, row.deliveredHeating - row.fanHeat - (heatPump ? row.backupDeliveredHeating ?? 0 : 0)) : null;
       const fullCapacity = result.scenario.heating === "heat-pump"
         ? finite(row.availableHeating) && finite(row.fanHeat) ? Math.max(0, row.availableHeating - row.fanHeat) : null
         : result.heatingCapacityBtuHr;

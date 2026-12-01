@@ -20,10 +20,21 @@ export const COOLING_NAMES:Record<CoolingEquipment,string>={"heat-pump":"Rooftop
 export const coolingFor = (scenario: EquipmentScenario): CoolingEquipment | null => scenario.cooling??(scenario.heating==="heat-pump"?"heat-pump":null);
 export const coolingEquipmentName=(scenario:EquipmentScenario):string=>{const cooling=coolingFor(scenario);return cooling?COOLING_NAMES[cooling]:"Cooling Required";};
 export const BOILER_FUEL_NAMES:Record<BoilerFuel,string>={"natural-gas":"Natural gas"};
-export const scenarioName = (scenario: EquipmentScenario): string => `${coolingFor(scenario)==="heat-pump"?"Heat Pump":coolingFor(scenario)==="air-cooled-chiller"?"Air-cooled Chiller":"Cooling Required"} Cooling + ${scenario.heating==="heat-pump"?"Heat Pump":scenario.heating==="gas"&&scenario.boilerSizeClass==="large"?`Large Commercial Non-Condensing Boiler (${BOILER_FUEL_NAMES[scenario.boilerFuel??"natural-gas"]}, ${(scenario.boilerFiringMode??"on-off")==="on-off"?"On/off":"Modulating"})`:scenario.heating==="gas"&&scenario.boilerSizeClass==="small"?"Small Non-Condensing Boiler":EQUIPMENT_NAMES[scenario.heating]} Heating${scenario.heating==="heat-pump"&&scenario.backupHeating?` (${scenario.backupHeating==="gas"?"Natural gas":"Electric resistance"} backup${typeof scenario.backupSwitchoverF==="number"?` at or below ${scenario.backupSwitchoverF}°F`:""})`:""}`;
+export const scenarioName = (scenario: EquipmentScenario): string => `${coolingFor(scenario)==="heat-pump"?"Heat Pump":coolingFor(scenario)==="air-cooled-chiller"?"Air-cooled Chiller":"Cooling Required"} Cooling + ${scenario.heating==="heat-pump"?"Heat Pump":scenario.heating==="gas"&&scenario.boilerSizeClass==="large"?`Large Commercial Non-Condensing Boiler (${BOILER_FUEL_NAMES[scenario.boilerFuel??"natural-gas"]}, ${(scenario.boilerFiringMode??"on-off")==="on-off"?"On/off":"Modulating"})`:scenario.heating==="gas"&&scenario.boilerSizeClass==="small"?"Small Non-Condensing Boiler":EQUIPMENT_NAMES[scenario.heating]} Heating${scenario.heating==="heat-pump"&&scenario.backupHeating?` (${scenario.backupHeating==="gas"?"Natural gas":"Electric resistance"} backup${typeof scenario.backupSwitchoverF==="number"?`, compressor lockout at or below ${scenario.backupSwitchoverF}°F`:""})`:""}`;
 export const DEFAULT_GAS_EFFICIENCY_PERCENT = 90;
 export const MAX_EQUIPMENT_COMPARISONS = 5;
 export const scenarioLetter = (index: number) => String.fromCharCode(65 + index);
+
+export type HeatPumpHeatingLimit = { outdoorF: number | null; boundaryEstimate: boolean; evaluatedHours: number; unknownHours: number };
+
+export function heatPumpHeatingLimitLabel(limit: HeatPumpHeatingLimit | null) {
+  if (!limit) return "Unavailable";
+  if (limit.evaluatedHours === 0) return limit.unknownHours > 0 ? "Unavailable for all heating hours" : "No heating calls";
+  const result = limit.outdoorF === null
+    ? "None in evaluated hours"
+    : `${limit.outdoorF.toLocaleString("en-US", { maximumFractionDigits: 1 })}°F outdoors${limit.boundaryEstimate ? " (curve boundary estimate)" : ""}`;
+  return limit.unknownHours > 0 ? `${result} · ${limit.unknownHours.toLocaleString("en-US")} heating hours unavailable` : result;
+}
 export const newScenario = (heating: HeatingEquipment = "heat-pump"): EquipmentScenario => ({
   heating, cooling: "heat-pump", efficiency: "standard", stage: "automatic",
   boilerSizeClass: "small", boilerFuel: "natural-gas", boilerFiringMode: "on-off",

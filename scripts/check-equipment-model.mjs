@@ -125,7 +125,9 @@ assert.equal(heating.selection.count,1);assert.equal(heating.selection.groups[0]
 const fkw=1000/BTU_PER_KWH;
 near(heating.rows[0].availableHeating,31000);near(heating.rows[0].deliveredHeating,15500);near(heating.rows[0].fanElectricity,fkw);
 near(heating.rows[0].electricity,(2.6-fkw)*(14500/30000)/(.85+.15*(14500/30000))+fkw);near(heating.rows[0].unmetHeating,0);near(heating.rows[0].heatingCop,31000/(BTU_PER_KWH*2.6));
-const undersized=simulateEquipment([{...heatRow,heating:62000,heatBalance:62000}],DEFAULT_SCHOOL,newScenario(),heating.selection).rows[0];near(undersized.deliveredHeating,31000);near(undersized.unmetHeating,31000);near(undersized.electricity,2.6);
+const undersized=simulateEquipment([{...heatRow,heating:62000,heatBalance:62000}],DEFAULT_SCHOOL,newScenario(),heating.selection).rows[0];
+near(undersized.deliveredHeating,62000);near(undersized.backupDeliveredHeating,31000);near(undersized.unmetHeating,0);
+near(undersized.electricity,2.6+31000/BTU_PER_KWH);
 const gas=simulateEquipment([heatRow],DEFAULT_SCHOOL,gasScenario),resistance=simulateEquipment([heatRow],DEFAULT_SCHOOL,resistanceScenario);
 for(const r of [gas,resistance]){assert.ok(r.selection);near(r.heatingCapacityBtuHr,14500);near(r.rows[0].fanHeat,1000);near(r.rows[0].fanElectricity,fkw);near(r.rows[0].unmetHeating,0);near(r.rows[0].unmetCooling,0);assert.ok(r.rows[0].enteringWetBulbF!==null);}
 near(gas.rows[0].gasTherms,14500/80000);near(gas.rows[0].electricity,fkw);near(resistance.rows[0].electricity,15500/BTU_PER_KWH);
@@ -148,7 +150,9 @@ const offResult=simulateEquipmentModel([{...fanOnly,occupied:false,ventilationCf
 const high=simulateEquipment([row],DEFAULT_SCHOOL,{...newScenario(),efficiency:'high'});assert.ok(high.rows[0].coolingElectricity>0);assert.ok(high.rows[0].fanElectricity>0);near(high.rows[0].electricity,high.rows[0].heatingElectricity+high.rows[0].coolingElectricity+high.rows[0].fanElectricity);assert.equal(unitRatingFor({nominal_tons:30,efficiency:'high'}).scaledFromNominalTons,25);
 const highHeat=simulateEquipment([heatRow],DEFAULT_SCHOOL,{...newScenario(),efficiency:'high'});assert.ok(highHeat.rows[0].electricity>0);assert.ok(highHeat.rows[0].fanElectricity>0);
 const strictScenario={...newScenario(),rangeMode:'strict'};
-const coldGap=simulateEquipment([{...heatRow,temperatureF:-9,temperature:celsius(-9)}],DEFAULT_SCHOOL,strictScenario);assert.equal(coldGap.rows[0].availableHeating,null);assert.equal(coldGap.rows[0].electricity,null);assert.equal(coldGap.rows[0].unmetHeating,null);assert.equal(coldGap.selection.unverifiedHeatingHours,1);assert.equal(coldGap.selection.unverifiedCoolingHours,0);
+const coldGap=simulateEquipment([{...heatRow,temperatureF:-9,temperature:celsius(-9)}],DEFAULT_SCHOOL,strictScenario);
+near(coldGap.rows[0].electricity,15500/BTU_PER_KWH);near(coldGap.rows[0].unmetHeating,0);near(coldGap.rows[0].heatingCompressorElectricity,0);
+assert.equal(coldGap.rows[0].heatPumpCapacityShortfall,null);assert.equal(coldGap.selection.unverifiedHeatingHours,1);assert.equal(coldGap.selection.unverifiedCoolingHours,0);
 const coolGap=simulateEquipment([{...row,temperatureF:70,temperature:celsius(70)}],DEFAULT_SCHOOL,strictScenario);assert.equal(coolGap.rows[0].electricity,null);assert.equal(coolGap.selection.provisional,true);
 for(const m of COOLING_MODELS){
   const bounded=operatingCoolingPoint(m,70,55,70,'bounded'),boundary=coolingPoint(m,85,61,75);
@@ -171,7 +175,8 @@ const annualCool=simulateEquipment(year.map(r=>({...row,year:r.year,month:r.mont
 // Reproduce the reported missing-hour counts without depending on a weather API.
 const coverageYear=year.map((r,i)=>({...i<23?{...heatRow,temperatureF:-20,temperature:celsius(-20)}:i<4591?{...row,temperatureF:70,temperature:celsius(70)}:{...fanOnly,ventilationCfm:0},year:r.year,month:r.month,day:r.day,hour:r.hour}));
 const strictYear=simulateEquipment(coverageYear,DEFAULT_SCHOOL,strictScenario);
-assert.equal(strictYear.summary.unknownHeatingHours,23);assert.equal(strictYear.summary.unknownCoolingHours,4568);assert.equal(strictYear.summary.fullYear,false);
+assert.equal(strictYear.summary.unknownHeatingHours,0);assert.equal(strictYear.heatPumpHeatingLimit.unknownHours,23);
+assert.equal(strictYear.summary.unknownCoolingHours,4568);assert.equal(strictYear.summary.fullYear,false);
 const boundedYear=simulateEquipment(coverageYear,DEFAULT_SCHOOL,newScenario());
 assert.equal(boundedYear.summary.fullYear,true);assert.equal(boundedYear.summary.completeHours,8760);assert.equal(boundedYear.summary.unknownHeatingHours,0);assert.equal(boundedYear.summary.unknownCoolingHours,0);
 assert.equal(boundedYear.summary.estimatedHeatingHours,23);assert.equal(boundedYear.summary.estimatedCoolingHours,4568);assert.equal(boundedYear.selection.estimatedHeatingHours,23);assert.equal(boundedYear.selection.estimatedCoolingHours,4568);

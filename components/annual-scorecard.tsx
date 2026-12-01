@@ -4,7 +4,7 @@
  * Unavailable inputs remain visible as unavailable rather than zero.
  */
 
-import { scenarioName, scenarioLetter, BOILER_FUEL_NAMES } from "@/lib/equipment";
+import { heatPumpHeatingLimitLabel, scenarioName, scenarioLetter, BOILER_FUEL_NAMES } from "@/lib/equipment";
 import type { EquipmentResult } from "@/lib/equipment-model";
 import type { AnnualPerformance } from "@/lib/utility-billing";
 import { PerformanceGraphs } from "./performance-graphs";
@@ -22,6 +22,10 @@ export function AnnualScorecard({results,performance,location,year,loading,ready
  <div><span>Annual utility cost · estimate</span><strong>{p.cost===null?"Unavailable":money(p.cost)}</strong><p>{p.electricBill.reason||p.gasReason||"Electricity tariff or manual rate; EIA monthly gas benchmark when used"}</p></div>
  <div><span>Annual CO₂e emissions</span><strong>{number(p.co2e,1)}{p.co2e!==null&&<small>metric tons CO₂e</small>}</strong><p>{p.emissionsReason||p.reason||"EPA electricity generation and natural-gas combustion factors"}</p></div></div>
  {(s.heatingCyclingSharePercent!==null||s.coolingCyclingSharePercent!==null)&&<p className="service-note"><strong>Calls requiring below-minimum-stage cycling:</strong> {s.heatingCyclingSharePercent!==null&&`heating ${number(s.heatingCyclingSharePercent,1)}% of evaluated call hours`}{s.heatingCyclingSharePercent!==null&&s.coolingCyclingSharePercent!==null?" · ":""}{s.coolingCyclingSharePercent!==null&&`cooling ${number(s.coolingCyclingSharePercent,1)}% of evaluated call hours`}. Each unit serves its assigned zone load and stages or cycles locally. A call is counted when a unit's assigned load is below its minimum stage. On/off boilers count partial-hour firing. This is not a start count.</p>}
+ {r.scenario.heating==="heat-pump"&&!r.error&&<p className="service-note">
+   <strong>Heat-pump heating capacity:</strong> {r.heatPumpHeatingLimit?.outdoorF!=null?"Warmest hourly shortfall at ":""}{heatPumpHeatingLimitLabel(r.heatPumpHeatingLimit)}.<br/>
+   <strong>Backup heat delivered:</strong> {s.backupHeatingBtu==null?"Unavailable":`${number(s.backupHeatingBtu/1e6,2)} MMBtu across ${number(s.backupHeatingHours)} hours`}.
+ </p>}
  {r.reheatCapacityBtuHr!=null&&<p className="service-note">MHGRH recovered {number(s.reheatBtu==null?null:s.reheatBtu/1e6,2)} MMBtu of heat. Unmet reheat: {number(s.unmetReheatHours)} hours.</p>}
  <p className="service-note">Known unmet loads: {number(s.unmetHeatingHours)} heating hours and {number(s.unmetCoolingHours)} cooling hours.{s.unknownHeatingHours>0&&` Heating performance is unknown for ${number(s.unknownHeatingHours)} hours.`}{s.unknownCoolingHours>0&&` Cooling performance is unknown for ${number(s.unknownCoolingHours)} hours.`}</p></div>;})}
  <EndUseBreakdown results={results} performance={performance}/>

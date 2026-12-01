@@ -61,6 +61,16 @@ for(const airflowMode of ['variable','fixed']){
   const html=renderToStaticMarkup(createElement(EquipmentScenarios,{choices:[scenario],results:[result],active:0,onActive:()=>{},onChange:()=>{}}));
   assert.match(html,/MHGRH/);assert.match(html,/Constant airflow/);assert.doesNotMatch(html,/<select[^>]*-reheat|NG reheat efficiency|Reheat . required/);
   const csv=parseCsv(equipmentResultsCsv(rows,school,result,'Test','Local'));assert.equal(csv[1][csv[0].indexOf('Reheat_fuel')],'mhgrh');
+  const humidHeating={...rows[1],heating:100000,coolBalance:-100000,heatTransfer:0,occupants:1000};
+  const simultaneous=simulateEquipment([humidHeating],school,scenario,prepared,sizing).rows[0];
+  assert.ok(simultaneous.coolingElectricity>0&&simultaneous.backupDeliveredHeating>0,simultaneous.status);
+  near(simultaneous.heatingCompressorElectricity,0);
+  near(simultaneous.deliveredHeating,humidHeating.heating);near(simultaneous.unmetHeating,0);
+  near(simultaneous.reheatNeed,simultaneous.reheatDelivered+simultaneous.unmetReheat);
+  const usefulRecovery=humidHeating.heating-simultaneous.fanHeat-simultaneous.backupDeliveredHeating;
+  near(simultaneous.supplyDryF,simultaneous.coilLeavingDryF+
+    (simultaneous.fanHeat+simultaneous.backupDeliveredHeating+simultaneous.reheatDelivered)/(1.08*simultaneous.supplyCfm));
+  assert.ok(usefulRecovery>=0&&usefulRecovery<=simultaneous.reheatDelivered);
 }
 const full=solveVariableAirside(groups,rows[0],school,'bounded',true,{airflowMode:'fixed'});
 for(const d of full.details)if(d.staging.fullUnits>0)assert.ok(d.recoveryCapacity>0);

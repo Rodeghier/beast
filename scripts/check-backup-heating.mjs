@@ -54,8 +54,8 @@ const invalid=run([heat],{...defaults,backupSwitchoverF:null});assert.ok(invalid
 
 for(const backupHeating of ['resistance','gas']){
   const scenario={...electric,backupHeating,backupGasEfficiencyPercent:80,rangeMode:'strict'};
-  const rows=[weather(20.01),weather(20),weather(-20),weather(-20,0),weather(-20,150000)];
-  const result=run(rows,scenario),[above,equal,cold,idle,overload]=result.rows;
+  const rows=[weather(20.01),weather(20),weather(-20),weather(-20,0),weather(-20,1500000),weather(47,1000000),weather(42,900000)];
+  const result=run(rows,scenario),[above,equal,cold,idle,overload,supplemental]=result.rows;
   assert.equal(above.backupActive,false);assert.ok(above.heatingElectricity>0);near(above.backupDeliveredHeating,0);
   for(const row of [equal,cold]){
     assert.equal(row.backupActive,true);assert.equal(row.heatingBoundaryEstimate,false);assert.equal(row.heatingCurveOutdoorF,null);
@@ -69,7 +69,19 @@ for(const backupHeating of ['resistance','gas']){
     assert.equal(row.heatingStage,'Off');assert.equal(row.heatingOnMinutes,'0.0');
   }
   near(idle.backupDeliveredHeating,0);near(idle.gasTherms,0);near(idle.heatingElectricity,0);
-  near(overload.backupDeliveredHeating,result.backupHeatingCapacityBtuHr);assert.ok(overload.unmetHeating>0);
+  near(overload.backupDeliveredHeating,result.backupHeatingCapacityBtuHr);near(overload.unmetHeating,0);
+  assert.equal(supplemental.backupActive,true);
+  near(supplemental.backupDeliveredHeating,supplemental.heatPumpCapacityShortfall);
+  near(supplemental.deliveredHeating,1000000);near(supplemental.unmetHeating,0);
+  assert.ok(supplemental.heatingCompressorElectricity>0);
+  near(supplemental.heatingElectricity,supplemental.heatingCompressorElectricity+supplemental.backupHeatingElectricity);
+  assert.equal(result.heatPumpHeatingLimit.outdoorF,47);
+  assert.equal(result.heatPumpHeatingLimit.boundaryEstimate,false);
+  assert.equal(result.heatPumpHeatingLimit.unknownHours,2);
+  const sharedOperation=equipmentOperation({...result,rows:[supplemental]},'heating',{scope:'all'});
+  assert.ok(sharedOperation.onUnitHours>0);
+  near(equipmentUtilization({...result,rows:[supplemental]},'heating').capacity[0],
+    100*(supplemental.deliveredHeating-supplemental.fanHeat-supplemental.backupDeliveredHeating)/(supplemental.availableHeating-supplemental.fanHeat));
   const operation=equipmentOperation({...result,rows:[cold]},'heating',{scope:'all'});
   near(operation.onUnitHours,0);near(operation.offUnitHours,result.selection.groups[0].count);
   const utilization=equipmentUtilization({...result,rows:[cold]},'heating');near(utilization.capacity[0],0);near(utilization.power[0],0);
@@ -79,31 +91,37 @@ for(const backupHeating of ['resistance','gas']){
   const header=csv[2],cell=name=>csv[4][header.indexOf(name)];
   assert.equal(cell('Backup_active'),'true');near(Number(cell('Backup_gas_input_therms')),equal.gasTherms);
   near(Number(cell('Backup_heating_electricity_kWh')),equal.heatingElectricity);
+  near(Number(csv[8][header.indexOf('Heat_pump_capacity_shortfall_BTU_hr')]),supplemental.heatPumpCapacityShortfall);
   const operationCsv=equipmentOperationCsv({...result,rows:[cold]});
   operationCsv.headers.forEach((name,i)=>{if(/Heating.*_on_minutes_per_unit$/.test(name))near(operationCsv.values(cold)[i],0);});
   const comparison=parseCsv(equipmentComparisonCsv([result]));assert.equal(comparison[0].length,comparison[1].length);
   assert.equal(comparison[1][comparison[0].indexOf('Backup_switchover_outdoor_F')],'20');
+  assert.equal(comparison[1][comparison[0].indexOf('Heat_pump_warmest_capacity_shortfall_outdoor_F')],'47');
   const html=renderToStaticMarkup(createElement(EquipmentScenarios,{choices:[scenario],results:[result],active:0,onActive:()=>{},onChange:()=>{}}));
   assert.match(html,/Required backup heat/);assert.match(html,/Switchover outdoor temperature/);assert.doesNotMatch(html,/Propane|light oil/);
+  assert.match(html,/Warmest heat-pump capacity shortfall/);assert.match(html,/47°F outdoors/);
   assert.match(html,/id="[^"]+-backup"[^>]*required/);assert.match(html,/id="[^"]+-switchover"[^>]*required/);
 }
-// A normal heat-pump call above the cutoff still reports its capacity shortfall.
-assert.ok(run([weather(47,1e8)]).rows[0].unmetHeating>0);
+const boundary=run([weather(-20,1500000)]);
+assert.equal(boundary.heatPumpHeatingLimit.outdoorF,-20);
+assert.equal(boundary.heatPumpHeatingLimit.boundaryEstimate,true);
 // Missing dependent inputs must not turn backup demand into known zero energy.
 const unknown=run([{...weather(-20),heating:null}]);assert.equal(unknown.rows[0].backupHeatingElectricity,null);assert.equal(unknown.rows[0].electricity,null);
 const {annualPerformance}=load('lib/utility-billing.ts');
 for(const backupHeating of ['gas','resistance']){
   const year=Array.from({length:8760},(_,i)=>{
     const d=new Date(Date.UTC(2025,0,1,i));
-    return {...weather(i%2?-20:47),year:2025,month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:d.getUTCHours()};
+    return {...(i%2?weather(-20):weather(47,1e6)),year:2025,month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:d.getUTCHours()};
   });
   const annual=run(year,{...electric,backupHeating,backupGasEfficiencyPercent:80});
   assert.equal(annual.summary.fullYear,true);assert.equal(annual.summary.completeHours,8760);
-  const expectedGas=annual.rows[1].gasTherms*4380;
+  const expectedGas=(annual.rows[0].gasTherms+annual.rows[1].gasTherms)*4380;
+  assert.equal(annual.summary.backupHeatingHours,8760);
+  near(annual.summary.backupHeatingBtu,(annual.rows[0].backupDeliveredHeating+annual.rows[1].backupDeliveredHeating)*4380,1e-2);
   near(annual.summary.gasTherms,expectedGas,1e-5);
   near(annual.summary.electricity,(annual.rows[0].electricity+annual.rows[1].electricity)*4380,1e-5);
   const performance=annualPerformance(annual,year);
   near(performance.energy,annual.summary.electricity*BTU_PER_KWH/1e6+expectedGas*.1,1e-6);
   near(performance.months.reduce((sum,m)=>sum+m.gasTherms,0),expectedGas,1e-5);
 }
-console.log('PASS: required backup configuration, inclusive cutoff, strict cold operation, electric/gas balances, fan credit, design capacity, shortfalls, compressor-off charts, controls and CSVs.');
+console.log('PASS: required backup configuration, inclusive cutoff, supplemental gas and resistance, hourly and annual balances, capacity flag, compressor charts, controls and CSVs.');
