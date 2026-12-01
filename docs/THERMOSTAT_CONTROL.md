@@ -20,7 +20,7 @@ Each packaged unit's heating or cooling demand is first converted into stage tim
 
 The physical constant- and variable-airflow cooling paths apply the check after solving feasible output, separately for every airflow candidate and group. Lockout recomputes the leaving-air state at zero cooling before fan heat, primary heat and reheat. Cooling lockout sets compressor energy, moisture removal and MHGRH recovery to zero. The legacy cooling and packaged heating dispatch paths apply the same runtime rule. Locked-out compressors show zero ON minutes. Backup serves the remaining heating load, and suppressed cooling is reported unmet for the hour.
 
-Fans retain their schedule. Boilers, resistance heaters, backup heat and the chiller placeholder are excluded. Design bank selection and design reheat sizing disable this annual cutoff. Hourly runtime is calculated after cycling PLF, rather than being inferred from nominal tons or electrical power. The model still cannot resolve individual cycles or guarantee a continuous 20-minute run.
+Fans retain their schedule. The cutoff applies to compressors. Gas, resistance and backup heating use their own hourly models. Design bank selection and design reheat sizing disable this annual cutoff. Hourly runtime is calculated after cycling PLF, rather than being inferred from nominal tons or electrical power. The model still cannot resolve individual cycles or guarantee a continuous 20-minute run.
 
 Hourly status identifies lockout. Group JSON exports `minimumRuntimeLockout` and `requestedOnMinutesPerUnit` (the proposed runtime before lockout). CSV metadata uses `Minimum_compressor_on_minutes` and `Compressor_minimum_runtime_basis`.
 

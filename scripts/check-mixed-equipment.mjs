@@ -61,8 +61,6 @@ try {
  const scenario={...newScenario('resistance'),cooling:'heat-pump'};
  const result=simulateEquipment([fixture],school,scenario,selected,sizing);
  assert.equal(result.error,null);assert.equal(result.heatingCapacityBtuHr,0);near(result.rows[0].availableCooling,96000);near(result.rows[0].coolingShr,.75);near(result.rows[0].unmetCooling,0);
- const chiller=simulateEquipment([fixture],school,{...scenario,cooling:'air-cooled-chiller'},undefined,sizing);
- near(chiller.coolingCapacityTons,77000/12000);assert.equal(chiller.heatingCapacityBtuHr,0);
  const gas=simulateEquipment([fixture],school,{...newScenario('gas'),cooling:'heat-pump',gasEfficiencyPercent:90},selected,sizing);
  assert.equal(gas.heatingCapacityBtuHr,0);
  const ratings=bankRatings(selected.groups),row=result.rows[0];
@@ -144,8 +142,10 @@ let workerReply;
 const previousPost=globalThis.postMessage,previousMessage=globalThis.onmessage;
 try {
  globalThis.postMessage=response=>{workerReply=response;};load('lib/equipment-sizing.worker.ts');
- globalThis.onmessage({data:{rows:[fixture],school,requests:'gas:standard:true:bounded:automatic|gas:standard:true:bounded:automatic|gas:standard:false:bounded:automatic'}});
- assert.equal(workerReply.error,null);assert.deepEqual(workerReply.selections[0],workerReply.selections[1]);assert.equal(workerReply.selections[2],null);
+ const request='gas:standard:bounded:automatic:fixed';
+ globalThis.onmessage({data:{rows:[fixture],school,requests:`${request}|${request}`}});
+ assert.equal(workerReply.error,null);assert.ok(workerReply.selections[0]);
+ assert.equal(workerReply.selections[0],workerReply.selections[1]);
 }finally {globalThis.postMessage=previousPost;globalThis.onmessage=previousMessage;}
 const response=nearestDesignStations(43.14,-89.35),station=response.stations[0],site={latitude:43.14,longitude:-89.35};
 const reduced=buildDesignSizing(station,DEFAULT_SCHOOL,response.source,site),full=buildDesignSizing(station,{...DEFAULT_SCHOOL,summerPercent:100},response.source,site);
@@ -166,29 +166,28 @@ if(process.argv.includes('--built-worker')){
  // Exercise the actual browser bundle without replacing its curves or solver.
  runInNewContext(readFileSync(resolve(directory,file),'utf8'),context,{timeout:10000});
  const winter={...fixture,temperature:celsius(47),temperatureF:47,freeFloatF:70,heating:1e9,coolBalance:-1e6,sensibleCooling:0,latentCooling:0,totalCooling:0};
- context.onmessage({data:{rows:[fixture,winter],school,requests:'heat-pump:standard:true:bounded:automatic|gas:standard:true:bounded:automatic'}});
+ const {optimizeVariablePackagedBank}=load('lib/variable-sizing.ts');
+ context.onmessage({data:{rows:[fixture,winter],school,requests:'heat-pump:standard:bounded:automatic:fixed|gas:standard:bounded:automatic:fixed'}});
  assert.equal(reply.error,null);
- const expected=optimizePackagedBank([fixture,winter],school,'standard','heat-pump'),actual=reply.selections[0];
+ const expected=optimizeVariablePackagedBank([fixture,winter],school,'standard','heat-pump','bounded','automatic','fixed'),actual=reply.selections[0];
  assert.equal(actual.count,reply.selections[1].count);assert.equal(actual.totalTons,reply.selections[1].totalTons);assert.ok(actual.designLoading.heating>1);
- assert.equal(actual.count,expected.count);assert.equal(actual.totalTons,expected.totalTons);assert.equal(actual.optimizationComplete,true);
+ assert.equal(actual.count,expected.count);assert.equal(actual.totalTons,expected.totalTons);
  assert.equal(JSON.stringify(actual.designLoading),JSON.stringify(expected.designLoading));
  assert.equal(JSON.stringify(actual.groups.map(g=>[g.model.id,g.count])),JSON.stringify(expected.groups.map(g=>[g.model.id,g.count])));
  const largeRow={...fixture,coolBalance:900000,sensibleCooling:-900000,latentCooling:-200000,totalCooling:-1100000};
- context.onmessage({data:{rows:[largeRow],school,requests:'gas:standard:true:bounded:automatic'}});
- const largeExpected=optimizePackagedBank([largeRow],school,'standard','gas'),largeActual=reply.selections[0];
+ context.onmessage({data:{rows:[largeRow],school,requests:'gas:standard:bounded:automatic:fixed'}});
+ const largeExpected=optimizeVariablePackagedBank([largeRow],school,'standard','gas','bounded','automatic','fixed'),largeActual=reply.selections[0];
  assert.equal(reply.error,null);assert.equal(largeActual.count,largeExpected.count);assert.ok(largeActual.groups.some(g=>g.model.nominal_tons>25));
  assert.equal(JSON.stringify(largeActual.groups.map(g=>[g.model.id,g.count])),JSON.stringify(largeExpected.groups.map(g=>[g.model.id,g.count])));
- assert.equal(largeActual.groups[0].model.capacityCurveId,'shared-normalized-cooling-capacity-v1');
  // The website appends the variable-flow policy to its request. Exercise that
  // production branch as well as the retained fixed-flow comparison requests.
- const {optimizeVariablePackagedBank}=load('lib/variable-sizing.ts');
  const variableSchool={...DEFAULT_SCHOOL,floorAreaFt2:10000,people:50,stories:1};
  const variableRows=simulateSchool([{year:2025,month:5,day:5,hour:12,minute:0,temperature:35,humidity:65,dhi:0,dni:0,ghi:0}],variableSchool);
- const variableRequest='gas:standard:true:bounded:automatic:variable';
+ const variableRequest='gas:standard:bounded:automatic:variable';
  context.onmessage({data:{rows:variableRows,school:variableSchool,requests:`${variableRequest}|${variableRequest}`}});
  assert.equal(reply.error,null);
  const variableExpected=optimizeVariablePackagedBank(variableRows,variableSchool,'standard','gas'),variableActual=reply.selections[0];
- assert.ok(variableActual);assert.match(variableActual.basis,/all-airflow/);
+ assert.ok(variableActual);assert.match(variableActual.basis,/airflow-dependent/);
  assert.equal(variableActual.count,variableExpected.count);assert.equal(variableActual.totalTons,variableExpected.totalTons);
  assert.equal(JSON.stringify(variableActual.groups.map(g=>[g.model.id,g.count])),JSON.stringify(variableExpected.groups.map(g=>[g.model.id,g.count])));
  assert.equal(reply.selections[0],reply.selections[1]);

@@ -55,13 +55,9 @@ const gap={...cooling,rows:[{...cooling.rows[0],deliveredCooling:null,coolingEle
 assert.deepEqual(equipmentUtilization(gap,'cooling'),{capacity:[null],power:[null]});
 const noCapacity={...cooling,rows:[{...cooling.rows[0],availableCooling:null}]};assert.equal(equipmentUtilization(noCapacity,'cooling').capacity[0],null);
 const boiler={...hp,scenario:{...newScenario('gas'),cooling:'heat-pump'},rows:[{...hp.rows[0],boilerPartLoadRatio:.4,boilerRuntimeFraction:.6}]};
-for(const fuel of ['natural-gas']){
- const sample=equipmentUtilization({...boiler,scenario:{...boiler.scenario,boilerFuel:fuel}},'heating');near(sample.capacity[0],40);near(sample.power[0],60);
-}
+const gasUtilization=equipmentUtilization(boiler,"heating");near(gasUtilization.capacity[0],40);near(gasUtilization.power[0],60);
 const resistance={...hp,scenario:newScenario('resistance'),heatingCapacityBtuHr:10*BTU_PER_KWH,rows:[{...hp.rows[0],deliveredHeating:5*BTU_PER_KWH+1000,fanHeat:1000,heatingElectricity:5}]};
 near(equipmentUtilization(resistance,'heating').capacity[0],50);near(equipmentUtilization(resistance,'heating').power[0],50);
-const chiller={...hp,scenario:{...newScenario('gas'),cooling:'air-cooled-chiller'},selection:null,coolingCapacityTons:100,rows:[{...hp.rows[0],availableCooling:1200000,deliveredCooling:300000,coolingElectricity:15}]};
-near(equipmentUtilization(chiller,'cooling').capacity[0],25);near(equipmentUtilization(chiller,'cooling').power[0],25);
 // Existing cycling behavior should be visible as a greater input fraction than
 // delivered-capacity fraction at a partial load; charting must not replace it.
 const actual=equipmentUtilization(hp,'heating');assert.ok(actual.power[0]>actual.capacity[0]);assert.ok(actual.power[0]<100);

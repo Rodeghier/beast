@@ -19,7 +19,7 @@ function load(path){
   new Function('require','module','exports',outputText)(localRequire,loaded,loaded.exports);return loaded.exports;
 }
 const {DEFAULT_SCHOOL,simulateSchool,celsius}=load('lib/school.ts');
-const {newScenario,validateBackup,BOILER_FUEL_NAMES}=load('lib/equipment.ts');
+const {newScenario,validateBackup}=load('lib/equipment.ts');
 const {simulateFixedAirflowReference:simulateEquipment,equipmentResultsCsv,equipmentComparisonCsv,BTU_PER_KWH}=load('lib/equipment-model.ts');
 const {equipmentOperation,equipmentOperationCsv}=load('lib/equipment-operation.ts');
 const {equipmentUtilization}=load('lib/equipment-utilization.ts');
@@ -36,7 +36,6 @@ const selected=simulateEquipment([heat],school,electric,undefined,sizing);
 assert.equal(selected.error,null);assert.ok(selected.selection);
 const run=(rows,scenario=electric)=>simulateEquipment(rows,school,scenario,selected.selection,sizing);
 const weather=(temperatureF,heating=50000)=>({...heat,temperatureF,temperature:celsius(temperatureF),heating,heatBalance:heating});
-assert.deepEqual(Object.keys(BOILER_FUEL_NAMES),['natural-gas']);
 const defaults=newScenario();
 assert.equal(defaults.backupHeating,'gas');
 assert.equal(defaults.backupSwitchoverF,0);

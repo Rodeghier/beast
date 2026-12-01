@@ -92,30 +92,25 @@ for(const heating of ['heat-pump','gas','resistance']){
  }else assert.ok(spike.rows[1].unmetHeating>1e7);
  const unavailable=simulateEquipment(annual,school,scenario);assert.match(unavailable.error,/design-day/);assert.equal(unavailable.selection,null);assert.equal(unavailable.heatingCapacityBtuHr,null);
 }
-const chillerScenario={...newScenario('resistance'),cooling:'air-cooled-chiller'};
-const normalChiller=simulateEquipment(annual,school,chillerScenario,undefined,smallSizing);
 const coolingSpike={...annual[0],heating:0,coolBalance:1e8,sensibleCooling:-1e8,latentCooling:0,totalCooling:-1e8};
-const spikeChiller=simulateEquipment([coolingSpike],school,chillerScenario,undefined,smallSizing);
-assert.equal(spikeChiller.coolingCapacityTons,normalChiller.coolingCapacityTons);assert.ok(spikeChiller.rows[0].unmetCooling>1e7);
 // An annual cooling spike also leaves the heat-pump installation unchanged.
 const hpScenario=newScenario(),baseHp=simulateEquipment(annual,school,hpScenario,undefined,smallSizing);
 const coolingHp=simulateEquipment([{...coolingSpike,temperatureF:95,temperature:celsius(95)}],school,hpScenario,undefined,smallSizing);
 assert.equal(coolingHp.selection.count,baseHp.selection.count);assert.equal(coolingHp.selection.groups[0].model.id,baseHp.selection.groups[0].model.id);assert.ok(coolingHp.rows[0].unmetCooling>1e7);
-const largeScenario={...newScenario('gas'),boilerSizeClass:'large',cooling:'air-cooled-chiller'};
-const largeBase=simulateEquipment(annual,school,largeScenario,undefined,smallSizing),largeSpike=simulateEquipment([extreme],school,largeScenario,undefined,smallSizing);
-assert.equal(largeSpike.heatingCapacityBtuHr,largeBase.heatingCapacityBtuHr);assert.ok(largeSpike.rows[0].unmetHeating>1e7);
-const {cble4dRatingForPeakLoad}=load('lib/boiler-model.ts');
-const largeRating=cble4dRatingForPeakLoad(largeBase.heatingCapacityBtuHr);
-assert.equal(largeScenario.gasEfficiencyPercent,90);
-assert.equal(largeScenario.largeBoilerEfficiencyPercent,90);
-assert.ok(largeBase.rows[0].deliveredHeating>0);
-near(largeBase.rows[0].gasTherms,largeBase.rows[0].deliveredHeating/90000);
-const legacyLarge=simulateEquipment(annual,school,{...largeScenario,largeBoilerEfficiencyPercent:undefined},undefined,smallSizing);
-near(legacyLarge.rows[0].gasTherms,largeRating.naturalGasThermsPerHr*legacyLarge.rows[0].boilerRuntimeFraction);
-const largeCsv=parseCsv(equipmentResultsCsv(annual,school,largeBase,'Madison','CST',site));
-assert.equal(largeCsv[1][largeCsv[0].indexOf('Boiler_thermal_efficiency_percent')],'90');
-const noChillerDesign=simulateEquipment(annual,school,chillerScenario);
-assert.equal(noChillerDesign.coolingCapacityTons,null);assert.equal(noChillerDesign.rows[0].coolingElectricity,null);
+const gasScenario=newScenario('gas');
+const gasBase=simulateEquipment(annual,school,gasScenario,undefined,smallSizing);
+assert.equal(gasScenario.gasEfficiencyPercent,90);
+const hour=gasBase.rows[0];
+assert.ok(hour.deliveredHeating>hour.fanHeat);
+near(hour.gasTherms,(hour.deliveredHeating-hour.fanHeat)/90000);
+const legacy=simulateEquipment(annual,school,{...gasScenario,cooling:'air-cooled-chiller',boilerSizeClass:'large',largeBoilerEfficiencyPercent:85},
+  gasBase.selection,smallSizing);
+assert.equal(legacy.error,null);
+assert.equal(legacy.heatingCapacityBtuHr,gasBase.heatingCapacityBtuHr);
+near(legacy.rows[0].gasTherms,(hour.deliveredHeating-hour.fanHeat)/85000);
+const gasCsv=parseCsv(equipmentResultsCsv(annual,school,legacy,'Madison','CST',site));
+assert.equal(gasCsv[1][gasCsv[0].indexOf('Boiler_thermal_efficiency_percent')],'85');
+assert.ok(!gasCsv[0].includes('Boiler_size_class'));
 // Regression: selection minimizes unit count before installed nominal tonnage.
 const fixture={...annual[0],heating:0,coolBalance:40000,sensibleCooling:-40000,latentCooling:-10000,totalCooling:-50000,temperatureF:95,freeFloatF:75,coolingSetpointF:75};
 const selected=autosizePackaged([fixture],school,'standard','gas');assert.ok(selected);assert.equal(selected.count,1);assert.ok(selected.totalTons>=6);

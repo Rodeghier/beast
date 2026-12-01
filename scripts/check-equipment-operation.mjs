@@ -82,7 +82,7 @@ const smallUnit=equipmentOperation(mixed,'cooling',{groupId:small.id,scope:'unit
 const boiler={...result,scenario:{...newScenario('gas'),cooling:'heat-pump'},rows:[{boilerRuntimeFraction:.25}]};
 const burner=equipmentOperation(boiler,'heating');assert.equal(burner.source.kind,'burner');near(burner.stages[0].unitHours,.75);near(burner.stages[1].unitHours,.25);near(burner.cyclingOnMinutes,15);near(burner.cyclingOffMinutes,45);
 assert.ok(operationSources({...result,scenario:newScenario('resistance')},'heating').reason);
-assert.ok(operationSources({...result,scenario:{...newScenario('gas'),cooling:'air-cooled-chiller'}},'cooling').reason);
+assert.equal(operationSources({...result,scenario:newScenario('gas')},'cooling').sources[0].id,model.id);
 const {EquipmentDistributions}=load('components/equipment-distributions.tsx');
 const html=renderToStaticMarkup(createElement(EquipmentDistributions,{results:[result],active:0,onActive:()=>{}}));
 for(const text of ['Equipment stages and cycling','Time at each unit stage','Unit time ON distribution','Units called to run','Individual unit','cycle lengths and starts are not resolved','Stage runtime distribution values','Hourly time ON distribution values','Highest evaluated cooling design loading','Heating remains diagnostic'])assert.ok(html.includes(text),text);

@@ -84,5 +84,5 @@ const oldScenario={...newScenario(),airflowMode:'fixed',reheatOption:'natural-ga
 const oldResult=simulateEquipment(rows,school,oldScenario,prepared,sizing);
 assert.equal(oldResult.error,null);
 assert.deepEqual(oldResult.rows,simulateEquipment(rows,school,{...newScenario(),airflowMode:'fixed'},prepared,sizing).rows);
-assert.equal(newScenario('gas').cooling,'heat-pump');
+
 console.log('PASS: 2340 table knots, range limits, MHGRH in both airflow modes, recovery limits, energy accounting, CSV and fixed reheat display.');

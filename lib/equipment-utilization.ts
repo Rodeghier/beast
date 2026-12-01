@@ -7,8 +7,7 @@
  * One row is one hour, so its kWh is numerically its average kW during that hour.
  * These are hourly averages, not instantaneous stage positions or start counts.
  */
-import { AIR_COOLED_CHILLER_KW_PER_TON, BTU_PER_KWH, type EquipmentResult } from "./equipment-model";
-import { coolingFor } from "./equipment";
+import { BTU_PER_KWH, type EquipmentResult } from "./equipment-model";
 import { bankRatings } from "./packaged-bank";
 
 export type UtilizationMode = "heating" | "cooling";
@@ -32,9 +31,7 @@ export function equipmentUtilization(result: EquipmentResult, mode: UtilizationM
   const selection = result.selection;
   const rating = selection ? bankRatings(selection.groups) : null;
   const fanKw = selection && rating ? rating.fanKw : null;
-  const coolingFullKw = coolingFor(result.scenario) === "air-cooled-chiller"
-    ? result.coolingCapacityTons === null ? null : result.coolingCapacityTons * AIR_COOLED_CHILLER_KW_PER_TON
-    : selection && rating ? rating.coolingNonfanKw : null;
+  const coolingFullKw = rating?.coolingNonfanKw ?? null;
 
   for (const row of result.rows) {
     // An invalid/unsupported selection is not an idle system. Its samples must

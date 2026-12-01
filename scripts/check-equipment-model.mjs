@@ -29,7 +29,7 @@ function load(path) {
 }
 
 const { DEFAULT_SCHOOL, simulateSchool, celsius }=load('lib/school.ts');
-const {newScenario:createScenario,scenarioName,coolingFor }=load('lib/equipment.ts');
+const {newScenario:createScenario,scenarioName }=load('lib/equipment.ts');
 // Keep these existing heat-pump fixtures above their explicitly configured backup cutoff.
 const newScenario=(heating)=>({...createScenario(heating),backupHeating:'resistance',backupSwitchoverF:-200,airflowMode:'fixed'});
 const { UNIT_RATINGS,unitRatingFor }=load('lib/unit-ratings.ts');
@@ -105,9 +105,8 @@ assert.equal(UNIT_RATINGS.length,24);
 const expectedHighPower=[2.81,3.83,4.69,5.94,7.33,8.76,10.35,12.4,15.21,18.23,22.02,25.74];
 UNIT_RATINGS.forEach((r,i)=>{near(r.cooling_system_power_kW,i<12?expectedPower[i]:expectedHighPower[i-12]);near(r.inferred_supply_fan_heat_Btu_hr,r.rated_gross_cooling_Btu_hr-r.rated_net_cooling_Btu_hr);near(r.inferred_supply_fan_power_kW*BTU_PER_KWH,r.inferred_supply_fan_heat_Btu_hr);near(r.cooling_non_supply_fan_power_kW+r.inferred_supply_fan_power_kW,r.cooling_system_power_kW);assert.ok(unitRatingFor({nominal_tons:r.nominal_tons,efficiency:'high'}));});
 const gasScenario={...newScenario('gas'),cooling:'heat-pump',gasEfficiencyPercent:80},resistanceScenario={...newScenario('resistance'),cooling:'heat-pump'};
-assert.equal(coolingFor(newScenario()),'heat-pump');assert.equal(newScenario('gas').cooling,'heat-pump');assert.equal('name' in newScenario(),false);
-assert.equal(scenarioName(gasScenario),'Heat Pump Cooling + Small Non-Condensing Boiler Heating');assert.equal(scenarioName(resistanceScenario),'Heat Pump Cooling + Electric Resistance Heating');
-const missingCooling=simulateEquipment([row],DEFAULT_SCHOOL,{...newScenario('gas'),cooling:null});assert.match(missingCooling.error,/Choose cooling/);assert.equal(missingCooling.rows[0].electricity,null);assert.equal(missingCooling.selection,null);
+assert.equal('name' in newScenario(),false);
+assert.equal(scenarioName(gasScenario),'Heat Pump Cooling + Natural Gas Heating');assert.equal(scenarioName(resistanceScenario),'Heat Pump Cooling + Electric Resistance Heating');
 const hp=simulateEquipment([row],DEFAULT_SCHOOL,newScenario());
 assert.ok(hp.selection);assert.ok(hp.selection.supplyCfm>=row.ventilationCfm);assert.equal(hp.selection.provisional,true);assert.ok(hp.rows[0].unmetCooling<=1);assert.ok(hp.rows[0].electricity>0);
 const operating=hp.rows[0],rating=unitRatingFor(hp.selection.groups[0].model),point=coolingPoint(hp.selection.groups[0].model,95,operating.enteringWetBulbF,operating.enteringDryBulbF);
@@ -187,9 +186,10 @@ for(const result of [hp,gas,resistance]){const exported=parseCsv(equipmentResult
 const comparison=parseCsv(equipmentComparisonCsv([hp,gas,resistance]));comparison.slice(1).forEach(r=>assert.equal(r.length,comparison[0].length));
 const {EquipmentScenarios}=load('components/equipment-scenarios.tsx');
 const html=renderToStaticMarkup(createElement(EquipmentScenarios,{choices:[hp.scenario,gasScenario,resistanceScenario],results:[hp,gas,resistance],active:0,onActive:()=>{},onChange:()=>{}}));
-assert.match(html,/Cooling equipment/);assert.match(html,/required/);assert.match(html,/Heat Pump Cooling \+ Small Non-Condensing Boiler Heating/);assert.doesNotMatch(html,/Scenario name|Heating only|COP is still awaiting|type="file"/);assert.match(html,/Supply-fan|supply.fan/);
+assert.match(html,/<strong>Cooling<\/strong> Rooftop Packaged Heat Pump/);assert.match(html,/required/);assert.match(html,/Heat Pump Cooling \+ Natural Gas Heating/);assert.doesNotMatch(html,/Scenario name|Heating only|COP is still awaiting|type="file"/);assert.match(html,/Supply-fan|supply.fan/);
+assert.match(html,/Natural-gas heating efficiency/);assert.doesNotMatch(html,/Air-cooled chiller|Boiler size class|CBLE-4D|Boiler AFUE/);
 assert.doesNotMatch(html,/<details|Use defaults|Modify values|flagged source/i);assert.doesNotMatch(html,/Outside supplied|Trane|Precedent|Cooling power and COP available|Boundary estimates included/i);
-console.log('Equipment checks passed: source heating fits and nominal power, inferred fans, no double counting, gas/resistance fan heat credit, fan-only ventilation and induced cooling, required cooling, derived names, COP, domains, both efficiency families, annual energy, CSVs and rendered controls.');
+console.log('Equipment checks passed: source heating fits and nominal power, inferred fans, no double counting, gas/resistance fan heat credit, fan-only ventilation and induced cooling, packaged cooling, derived names, COP, domains, both efficiency families, annual energy, CSVs and rendered controls.');
 
 const {AnalysisAssumptions}=load('components/analysis-assumptions.tsx');
 const buildingHtml=renderToStaticMarkup(createElement(AnalysisAssumptions,{school:DEFAULT_SCHOOL,onSchool:()=>{}}));
@@ -243,7 +243,7 @@ assert.equal(gas.rows[0].heatingOnMinutes,(gas.rows[0].boilerRuntimeFraction*60)
 assert.equal(resistance.rows[0].heatingStage,null);
 assert.equal(operating.heatingStage,'Off');
 assert.ok(operating.coolingStage);
-assert.equal(missingCooling.rows[0].coolingStage,null);
+
 for(const result of [hp,gas,resistance]){
  const exported=parseCsv(equipmentResultsCsv([result===hp?row:heatRow],DEFAULT_SCHOOL,result,'Test','UTC'));
  const header=exported[2],data=exported[3],cell=name=>data[header.indexOf(name)];

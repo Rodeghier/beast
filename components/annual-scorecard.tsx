@@ -4,7 +4,7 @@
  * Unavailable inputs remain visible as unavailable rather than zero.
  */
 
-import { heatPumpHeatingLimitLabel, scenarioName, scenarioLetter, BOILER_FUEL_NAMES } from "@/lib/equipment";
+import { heatPumpHeatingLimitLabel, scenarioName, scenarioLetter } from "@/lib/equipment";
 import type { EquipmentResult } from "@/lib/equipment-model";
 import type { AnnualPerformance } from "@/lib/utility-billing";
 import { PerformanceGraphs } from "./performance-graphs";
@@ -18,7 +18,7 @@ export function AnnualScorecard({results,performance,location,year,loading,ready
  {results.map((r,i)=>{const p=performance[i],s=r.summary;if(!p)return null;return <div className="scorecard-scenario" key={i}><h3>Scenario {scenarioLetter(i)} · {scenarioName(r.scenario)}</h3>
 
  {!!(s.unknownHeatingHours+s.unknownCoolingHours)&&<p className="model-error">Incomplete performance data: {number(s.unknownHeatingHours)} heating and {number(s.unknownCoolingHours)} cooling hours remain unavailable. Annual totals require complete hourly energy.</p>}
- <div className="scorecard-grid"><div><span>Annual energy consumption</span><strong>{number(p.energy,1)}{p.energy!==null&&<small>MMBtu site energy</small>}</strong><p>{p.reason||`${number(s.electricity)} kWh electricity + ${s.boilerFuelUnit?`${number(s.boilerFuelConsumption,1)} ${s.boilerFuelUnit} ${BOILER_FUEL_NAMES[r.scenario.boilerFuel??"natural-gas"]}`:`${number(s.gasTherms,1)} therms gas`}`}</p></div>
+ <div className="scorecard-grid"><div><span>Annual energy consumption</span><strong>{number(p.energy,1)}{p.energy!==null&&<small>MMBtu site energy</small>}</strong><p>{p.reason||`${number(s.electricity)} kWh electricity + ${number(s.gasTherms,1)} therms gas`}</p></div>
  <div><span>Annual utility cost · estimate</span><strong>{p.cost===null?"Unavailable":money(p.cost)}</strong><p>{p.electricBill.reason||p.gasReason||"Electricity tariff or manual rate; EIA monthly gas benchmark when used"}</p></div>
  <div><span>Annual CO₂e emissions</span><strong>{number(p.co2e,1)}{p.co2e!==null&&<small>metric tons CO₂e</small>}</strong><p>{p.emissionsReason||p.reason||"EPA electricity generation and natural-gas combustion factors"}</p></div></div>
  {(s.heatingCyclingSharePercent!==null||s.coolingCyclingSharePercent!==null)&&<p className="service-note"><strong>Calls requiring below-minimum-stage cycling:</strong> {s.heatingCyclingSharePercent!==null&&`heating ${number(s.heatingCyclingSharePercent,1)}% of evaluated call hours`}{s.heatingCyclingSharePercent!==null&&s.coolingCyclingSharePercent!==null?" · ":""}{s.coolingCyclingSharePercent!==null&&`cooling ${number(s.coolingCyclingSharePercent,1)}% of evaluated call hours`}. Each unit serves its assigned zone load and stages or cycles locally. A call is counted when a unit's assigned load is below its minimum stage. On/off boilers count partial-hour firing. This is not a start count.</p>}
