@@ -148,6 +148,19 @@ for (const page of report.slice(0, 2)) {
 assert.match(report[1], /Jan[\s\S]*Dec/);
 assert.match(report[6], /Scenario E scorecard/);
 assert.match(report[6], /Known unmet heating \/ cooling hours/);
+const heatPumpResult = {
+  ...result, scenario: { ...result.scenario, heating: "heat-pump" },
+  summary: { ...result.summary, backupHeatingBtu: 12_500_000, backupHeatingHours: 83 },
+  heatPumpHeatingLimit: { outdoorF: 24.6, boundaryEstimate: false, evaluatedHours: 1200, unknownHours: 0 },
+};
+const heatPumpReport = await pdfPageText(await analysisReport({ ...reportInputs, results: [heatPumpResult], performance: [manual] }));
+assert.match(heatPumpReport[2], /Warmest heat-pump capacity shortfall/);
+assert.match(heatPumpReport[2], /24.6°F outdoors/);
+assert.match(heatPumpReport[2], /Backup heat delivered \(MMBtu\) \/ operating hours/);
+assert.match(heatPumpReport[2], /12.5 \/ 83/);
+const heatPumpScorecard = render([manual], [heatPumpResult]);
+assert.match(heatPumpScorecard, /Warmest hourly shortfall at 24.6°F outdoors/);
+assert.match(heatPumpScorecard, /12.5 MMBtu across 83 hours/);
 assert.doesNotMatch(report.join("\n"), /assumptions|Manual electricity rate|Applied electricity tariff|Building inputs/i);
 const unavailable = annualPerformance(result, rows, undefined, undefined);
 const incompleteReport = await pdfPageText(await analysisReport({ ...reportInputs, results: [result], performance: [unavailable] }));
@@ -161,7 +174,10 @@ assert.match(html, /Annual energy consumption/); assert.match(html, /Annual CO/)
 assert.doesNotMatch(html, /bypass factor|rated COP/);
 assert.match(render([annualPerformance(result, rows, undefined, undefined)]), /Unavailable/);
 assert.doesNotMatch(render([annualPerformance({ ...result, error: "Awaiting curves" }, rows, undefined, undefined)]), /\$0/);
-assert.match(render([performance], [{ ...result, summary: { ...result.summary, unmetHeatingHours: 12 } }]), /12 heating hours/);
+const resultsWithDiagnostics = { ...result, reheatCapacityBtuHr: 12000, summary: {
+  ...result.summary, heatingCyclingSharePercent: 20, reheatBtu: 3e6, unmetReheatHours: 5, unmetHeatingHours: 12,
+} };
+assert.doesNotMatch(render([performance], [resultsWithDiagnostics]), /Calls requiring below-minimum-stage cycling|MHGRH recovered|Known unmet loads|Missing data appear as gaps|8,760 complete hourly energy records/);
 const gasData={status:"ok",state:"WI",prices:Array.from({length:12},(_,i)=>({period:`2026-${String(i+1).padStart(2,"0")}`,dollarsPerMcf:10.26}))};
 const gasResult={...result,scenario:{heating:"gas",cooling:"heat-pump",efficiency:"standard"},rows:rows.map(()=>({electricity:0,gasTherms:1,boilerFuelConsumption:1,boilerFuelInputBtu:100000})),summary:{...result.summary,electricity:0,gasTherms:8760,boilerFuelConsumption:8760,boilerFuelInputBtu:876000000,boilerFuelUnit:"therms"}};
 const gasPerformance=annualPerformance(gasResult,rows,undefined,undefined,gasData,EPA_NATURAL_GAS);
@@ -202,7 +218,6 @@ assert.match(breakdownHtml,/Heating, cooling and fan breakdown/);
 assert.match(breakdownHtml,/Cooling, excluding supply fans/);
 assert.match(breakdownHtml,/Supply fans, all operating hours/);
 assert.match(breakdownHtml,/Total equipment/);
-assert.match(breakdownHtml,/39.7 MMBtu across 54 hours/);
-assert.match(breakdownHtml,/Unmet loads remain after any configured backup heating/);
+assert.doesNotMatch(breakdownHtml,/39.7 MMBtu across 54 hours|Unmet loads remain after any configured backup heating/);
 assert.match(breakdownHtml,/colSpan="2"/i);
-console.log('End-use breakdown checks passed: component reconciliation, gas and oil, missing factors/components, zero use, incomplete years, comparison table and unmet-load notes.');
+console.log('End-use breakdown checks passed: component reconciliation, gas and oil, missing factors/components, zero use, incomplete years and comparison table.');

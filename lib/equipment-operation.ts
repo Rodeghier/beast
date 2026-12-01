@@ -3,7 +3,6 @@
  * A unit-hour is one unit observed for one hour; stage times can be fractional.
  */
 import type { EquipmentResult, EquipmentHour } from "./equipment-model";
-import { coolingFor } from "./equipment";
 import { compressorStages, minimumModulatingCapacity } from "./precedent-stages";
 import { CYCLING_DEGRADATION_COEFFICIENT, type StageOperation } from "./equipment-staging";
 import type { UtilizationMode } from "./equipment-utilization";
@@ -22,9 +21,8 @@ const close=(a:number,b:number)=>Math.abs(a-b)<1e-7;
 
 export function operationSources(result:EquipmentResult|undefined,mode:UtilizationMode):{sources:OperationSource[];reason:string|null} {
   if(!result)return {sources:[],reason:"Select equipment and load results to view operation."};
-  if(mode==="heating"&&result.scenario.heating==="gas")return {sources:[{id:"boiler",label:"Selected boiler",count:1,stages:[1],kind:"burner"}],reason:null};
+  if(mode==="heating"&&result.scenario.heating==="gas")return {sources:[{id:"boiler",label:"Natural-gas heater",count:1,stages:[1],kind:"burner"}],reason:null};
   if(mode==="heating"&&result.scenario.heating==="resistance")return {sources:[],reason:"Resistance heat uses proportional electrical input in this model. Element stages and switching times have not been supplied; use the capacity and power view."};
-  if(mode==="cooling"&&coolingFor(result.scenario)==="air-cooled-chiller")return {sources:[],reason:"The chiller placeholder has no compressor staging or cycling data. Use the capacity and power view."};
   const sources=result.selection?.groups.map(g=>{
     const minimum=minimumModulatingCapacity(g.model,mode);
     return {id:g.model.id,label:`${g.count} x ${g.model.nominal_tons} ton units`,count:g.count,
@@ -65,7 +63,7 @@ function operationForHour(row:EquipmentHour,source:OperationSource,mode:Utilizat
   }
   const electricity=mode==="cooling"?row.coolingElectricity:row.heatingCompressorElectricity===undefined?row.heatingElectricity:row.heatingCompressorElectricity;
   if(!finite(electricity)||electricity<0)return null;
-  if(mode==="heating"&&row.backupActive)return idleOperation(source); // Backup energy is separate from compressor runtime.
+  if(mode==="heating"&&row.backupActive&&row.heatingCompressorElectricity===undefined)return idleOperation(source);
   if(electricity===0)return idleOperation(source); // A known idle compressor needs no curve evaluation.
   try {
     const detail=row.groupPerformance?JSON.parse(row.groupPerformance):null;

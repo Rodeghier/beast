@@ -42,26 +42,22 @@ assert.equal(hp.error,null);assert.equal(hp.selection.count,1);assert.equal(hp.s
 const rating=unitRatingFor(hp.selection.groups[0].model),fanKw=rating.inferred_supply_fan_power_kW;
 // Independent 31,000 BTU/hr / 2.6 kW full-output heating example. Fan heat is
 // 1,000 BTU/hr: 16,000 delivered to the building means 15,000 from a 30,000 coil.
-const heating={...hp,rows:[{...hp.rows[0],availableHeating:31000,deliveredHeating:16000,fanHeat:1000,heatingCop:31000/(BTU_PER_KWH*2.6),heatingElectricity:(2.6-fanKw)*.6}]};
+const heating={...hp,rows:[{...hp.rows[0],availableHeating:31000,deliveredHeating:16000,fanHeat:1000,heatingCop:31000/(BTU_PER_KWH*2.6),heatingCompressorElectricity:(2.6-fanKw)*.6}]};
 near(equipmentUtilization(heating,'heating').capacity[0],50);near(equipmentUtilization(heating,'heating').power[0],60);
 const cooling={...hp,rows:[{...hp.rows[0],availableCooling:100000,deliveredCooling:50000,coolingElectricity:rating.cooling_non_supply_fan_power_kW*.7,fanElectricity:99}]};
 near(equipmentUtilization(cooling,'cooling').capacity[0],50);near(equipmentUtilization(cooling,'cooling').power[0],70);
 const bank={...cooling,selection:{...hp.selection,count:3,groups:hp.selection.groups.map(g=>({...g,count:3}))},rows:[{...cooling.rows[0],availableCooling:300000,deliveredCooling:150000,coolingElectricity:3*rating.cooling_non_supply_fan_power_kW*.7}]};
 near(equipmentUtilization(bank,'cooling').capacity[0],50);near(equipmentUtilization(bank,'cooling').power[0],70);
-const idle={...hp,selection:null,rows:[{...hp.rows[0],availableCooling:null,deliveredCooling:0,coolingElectricity:0,availableHeating:null,deliveredHeating:0,heatingElectricity:0,fanHeat:0}]};
+const idle={...hp,selection:null,rows:[{...hp.rows[0],availableCooling:null,deliveredCooling:0,coolingElectricity:0,availableHeating:null,deliveredHeating:0,heatingElectricity:0,heatingCompressorElectricity:0,fanHeat:0}]};
 assert.deepEqual(equipmentUtilization(idle,'cooling'),{capacity:[0],power:[0]});assert.deepEqual(equipmentUtilization(idle,'heating'),{capacity:[0],power:[0]});
 assert.deepEqual(equipmentUtilization({...idle,error:'Unsupported selection'},'cooling'),{capacity:[null],power:[null]});
 const gap={...cooling,rows:[{...cooling.rows[0],deliveredCooling:null,coolingElectricity:null}]};
 assert.deepEqual(equipmentUtilization(gap,'cooling'),{capacity:[null],power:[null]});
 const noCapacity={...cooling,rows:[{...cooling.rows[0],availableCooling:null}]};assert.equal(equipmentUtilization(noCapacity,'cooling').capacity[0],null);
 const boiler={...hp,scenario:{...newScenario('gas'),cooling:'heat-pump'},rows:[{...hp.rows[0],boilerPartLoadRatio:.4,boilerRuntimeFraction:.6}]};
-for(const fuel of ['natural-gas']){
- const sample=equipmentUtilization({...boiler,scenario:{...boiler.scenario,boilerFuel:fuel}},'heating');near(sample.capacity[0],40);near(sample.power[0],60);
-}
+const gasUtilization=equipmentUtilization(boiler,"heating");near(gasUtilization.capacity[0],40);near(gasUtilization.power[0],60);
 const resistance={...hp,scenario:newScenario('resistance'),heatingCapacityBtuHr:10*BTU_PER_KWH,rows:[{...hp.rows[0],deliveredHeating:5*BTU_PER_KWH+1000,fanHeat:1000,heatingElectricity:5}]};
 near(equipmentUtilization(resistance,'heating').capacity[0],50);near(equipmentUtilization(resistance,'heating').power[0],50);
-const chiller={...hp,scenario:{...newScenario('gas'),cooling:'air-cooled-chiller'},selection:null,coolingCapacityTons:100,rows:[{...hp.rows[0],availableCooling:1200000,deliveredCooling:300000,coolingElectricity:15}]};
-near(equipmentUtilization(chiller,'cooling').capacity[0],25);near(equipmentUtilization(chiller,'cooling').power[0],25);
 // Existing cycling behavior should be visible as a greater input fraction than
 // delivered-capacity fraction at a partial load; charting must not replace it.
 const actual=equipmentUtilization(hp,'heating');assert.ok(actual.power[0]>actual.capacity[0]);assert.ok(actual.power[0]<100);

@@ -102,7 +102,8 @@ const heatBase={...base,temperature: celsius(47),temperatureF:47,freeFloatF:70,s
 const heatMix=mixAir(airContext(heatBase,school),model.fixed_cfm),heatBank=bankHeating([g],47,heatMix.dryF,'bounded');
 const coilCapacity=heatBank.capacity-fan.fanHeat,heatRow={...heatBase,heating:fan.fanHeat+.01*coilCapacity};
 const heatResult=simulateFixedAirflowReference([heatRow],school,scenario,selection,{...sizing,rows:[heatRow]}).rows[0];
-near(heatResult.heatingElectricity,0);near(heatResult.deliveredHeating,fan.fanHeat);near(heatResult.unmetHeating,.01*coilCapacity);
+near(heatResult.heatingElectricity,0);near(heatResult.deliveredHeating,heatRow.heating);near(heatResult.unmetHeating,0);
+near(heatResult.heatPumpCapacityShortfall,0);near(heatResult.backupDeliveredHeating,.01*coilCapacity);
 assert.equal(heatResult.heatingStage,'Off');assert.match(heatResult.status,/Heating compressors held off.*20 minutes/);
 const csv=parseCsv(equipmentResultsCsv([row],school,result,'Test','UTC'));
 const meta=Object.fromEntries(csv[0].map((key,i)=>[key,csv[1][i]]));

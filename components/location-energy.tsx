@@ -114,7 +114,7 @@ export function LocationEnergy({ place, year, results, rows }: { place: Place; y
   function exportEmissions() {
     if (!data) return;
     const quote = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
-    const lines: unknown[][] = [["Location", `${place.name}, ${place.stateCode}`, "Weather year", year, "EPA year", region?.year, "Subregion", region?.code, "kg CO2e/kWh", region?.kgCo2ePerKwh, "Gas kg CO2e/therm", data.emissions.naturalGas.kgCo2ePerTherm], ["Scope", "Modeled selected heating and heat-pump cooling, including supply-fan energy/heat; missing equipment data remain blank. Propane/light-oil combustion emissions are unavailable."], ["Date", "Hour", ...results.flatMap(r => [`${scenarioName(r.scenario)} kWh`, `${scenarioName(r.scenario)} fuel (${r.summary.boilerFuelUnit??"therms"})`, `${scenarioName(r.scenario)} kg CO2e`])]];
+    const lines: unknown[][] = [["Location", `${place.name}, ${place.stateCode}`, "Weather year", year, "EPA year", region?.year, "Subregion", region?.code, "kg CO2e/kWh", region?.kgCo2ePerKwh, "Gas kg CO2e/therm", data.emissions.naturalGas.kgCo2ePerTherm], ["Scope", "Modeled selected heating and heat-pump cooling, including supply-fan energy/heat; missing equipment data remain blank."], ["Date", "Hour", ...results.flatMap(r => [`${scenarioName(r.scenario)} kWh`, `${scenarioName(r.scenario)} fuel (${r.summary.boilerFuelUnit??"therms"})`, `${scenarioName(r.scenario)} kg CO2e`])]];
     rows.forEach((row, i) => { lines.push([`${row.year}-${String(row.month).padStart(2, "0")}-${String(row.day).padStart(2, "0")}`, `${String(row.hour).padStart(2, "0")}:${String(row.minute).padStart(2, "0")}`, ...results.flatMap(result => { const kwh = result.rows[i]?.electricity ?? null, therms = result.rows[i]?.gasTherms ?? null, fuel = result.rows[i]?.boilerFuelConsumption ?? 0, unsupportedFuel = fuel>0&&result.rows[i]?.boilerFuelUnit!=="therms", co2e=unsupportedFuel?null:energyEmissions(kwh,therms,region,data.emissions.naturalGas).co2e; return [kwh,fuel,co2e]; })]); });
     const url = URL.createObjectURL(new Blob([lines.map(line => line.map(quote).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = `equipment-co2e-${place.stateCode}-${year}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -136,8 +136,9 @@ export function LocationEnergy({ place, year, results, rows }: { place: Place; y
         <p>{manualEnabled ? `Manual electricity rate: $${manualRateText || "—"}/kWh` : tariff ? `${tariff.utility} · ${tariff.name}` : "Electricity cost requires a tariff selection."} {region ? `EPA eGRID ${region.year} · ${region.code} · ${n(region.kgCo2ePerKwh, 6)} kg CO₂e/kWh.` : data.emissions.message}</p>
         <p>EPA annual factors stay constant for all weather years. CO₂e includes CO₂, methane and nitrous oxide using AR5 100-year warming potentials (CH₄ 28; N₂O 265). <Source href={data.emissions.sourceUrl}>EPA eGRID</Source></p>
       </div>}
-    </AnnualScorecard><section className="location-energy" aria-label="Utility rates and greenhouse gas emissions">
-    <div className="comparison-heading"><div><span className="eyebrow">LOCATION ENERGY DATA</span><h3>Utility rates & greenhouse gas emissions</h3><p>{place.name}, {place.stateCode} · current rate information and EPA annual emissions factors</p></div><button type="button" className="secondary-button" onClick={() => setRetry(v => v + 1)} disabled={loading}><RefreshCw size={15}/>Refresh</button></div>
+    </AnnualScorecard><details className="location-energy">
+    <summary><h3>Utility rates & greenhouse gas emissions</h3></summary>
+    <div className="comparison-heading"><div><span className="eyebrow">LOCATION ENERGY DATA</span><p>{place.name}, {place.stateCode} · current rate information and EPA annual emissions factors</p></div><button type="button" className="secondary-button" onClick={() => setRetry(v => v + 1)} disabled={loading}><RefreshCw size={15}/>Refresh</button></div>
     {loading && <p role="status">Loading location energy data…</p>}{error && <p role="alert" className="energy-status">{error}</p>}
     {data && <>
       <div className="energy-emissions"><h4>Equipment CO₂e</h4><p>{data.emissions.message}</p>
@@ -147,12 +148,12 @@ export function LocationEnergy({ place, year, results, rows }: { place: Place; y
         <button type="button" className="secondary-button" onClick={exportEmissions}><Download size={15}/>Hourly CO₂e CSV</button>
         <p className="comparison-note">CO₂e = electricity × eGRID factor + gas input therms × EPA gas factor. Factors stay constant across weather years. Gas and resistance heating are paired with the selected heat-pump cooling. Upstream emissions and refrigerant leakage are excluded.</p><Source href={data.emissions.sourceUrl}>EPA eGRID source</Source>
       </div>
-      <details className="energy-provider" open><summary>Electricity tariff structure <span>{data.electricity.status === "missing_key" ? "Connection needed" : `${data.electricity.tariffs.length} candidates`}</span></summary><p>{data.electricity.message}</p>
+      <details className="energy-provider"><summary>Electricity tariff structure <span>{data.electricity.status === "missing_key" ? "Connection needed" : `${data.electricity.tariffs.length} candidates`}</span></summary><p>{data.electricity.message}</p>
         {data.electricity.status === "missing_key" && <p><Source href="https://apps.openei.org/services/api/signup/">Get an OpenEI API key</Source> and provide it to configure the lookup.</p>}
 {tariff && <Tariff rate={tariff}/>}
       </details>
-      {results.some(r=>r.scenario.heating==="gas") && <details className="energy-provider" open><summary>Natural-gas price benchmark</summary><p>{data.gas.message}</p><p>Newest available EIA state commercial price for each used calendar month, converted using {data.emissions.naturalGas.thermsPerMcf} therms/Mcf. This is a delivered-price benchmark, not the building’s utility tariff.</p>{data.gas.prices.length>0 && <div className="rate-scroll"><table><thead><tr><th>Source month</th><th>$/Mcf</th></tr></thead><tbody>{data.gas.prices.map(p=><tr key={p.period}><td>{p.period}</td><td>{n(p.dollarsPerMcf,2)}</td></tr>)}</tbody></table></div>}<Source href={data.gas.sourceUrl}>EIA source</Source></details>}
+      {results.some(r=>r.scenario.heating==="gas") && <details className="energy-provider"><summary>Natural-gas price benchmark</summary><p>{data.gas.message}</p><p>Newest available EIA state commercial price for each used calendar month, converted using {data.emissions.naturalGas.thermsPerMcf} therms/Mcf. This is a delivered-price benchmark, not the building’s utility tariff.</p>{data.gas.prices.length>0 && <div className="rate-scroll"><table><thead><tr><th>Source month</th><th>$/Mcf</th></tr></thead><tbody>{data.gas.prices.map(p=><tr key={p.period}><td>{p.period}</td><td>{n(p.dollarsPerMcf,2)}</td></tr>)}</tbody></table></div>}<Source href={data.gas.sourceUrl}>EIA source</Source></details>}
       <p className="energy-retrieved">Retrieved {new Date(data.retrievedAt).toLocaleString()}. Rates and emissions data years are independent of the selected weather year.</p>
     </>}
-  </section></>;
+  </details></>;
 }

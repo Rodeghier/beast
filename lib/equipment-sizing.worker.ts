@@ -11,8 +11,7 @@ scope.onmessage=({data})=>{
   try {
     const cache=new Map<string,PackagedSelection|null>();
     const selections=data.requests.split("|").map(request=>{
-      const [mode,efficiency,selected,rangeMode,stage,airflowMode]=request.split(":");
-      if(selected!=="true")return null;
+      const [mode,efficiency,rangeMode,stage,airflowMode]=request.split(":");
       if(!cache.has(request))cache.set(request,optimizeVariablePackagedBank(data.rows,data.school,efficiency as "standard"|"high",mode as "heat-pump"|"gas",rangeMode as CurveRangeMode,stage as EquipmentStage,airflowMode==="fixed"?"fixed":"variable"));
       return cache.get(request)!;
     });

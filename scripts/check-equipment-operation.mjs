@@ -25,7 +25,7 @@ const {stagedSystemOperation,stageTimeFractions,stagedPowerFraction}=load('lib/e
 const {equipmentOperation,operationSources}=load('lib/equipment-operation.ts');
 const {COOLING_MODELS}=load('lib/packaged-cooling.ts');
 const {heatingModelFor}=load('lib/packaged-heating.ts');
-const {compressorStages}=load('lib/precedent-stages.ts');
+const {compressorStages,minimumModulatingCapacity}=load('lib/precedent-stages.ts');
 const {unitRatingFor}=load('lib/unit-ratings.ts');
 const {equipmentUtilization}=load('lib/equipment-utilization.ts');
 const {newScenario}=load('lib/equipment.ts');
@@ -37,7 +37,9 @@ assert.equal(op.belowMinimumStage,true);near(op.partialUnitStageTimes[0],runtime
 const between=stageTimeFractions(.5,stages);near(between[0],.5);near(between[1],.5);near(between.reduce((s,t)=>s+t,0),1);
 const single=stagedSystemOperation(10,100,1,[1]);near(single.partialUnitRuntimeFraction,.1/.865);
 for(const model of COOLING_MODELS){
+ if(minimumModulatingCapacity(model,'cooling')!==null)continue;
  const levels=compressorStages(model.efficiency,model.nominal_tons);
+ assert.ok(levels.length);
  for(const plr of [0,.01,levels[0]/2,levels[0],...levels.slice(1).map((v,i)=>(v+levels[i])/2),1]){
   const operation=stagedSystemOperation((2+plr)*1000,1000,5,levels);
   assert.equal(operation.fullUnits+operation.idleUnits+(operation.partialUnitLoadFraction>0?1:0),5);
@@ -82,11 +84,12 @@ const smallUnit=equipmentOperation(mixed,'cooling',{groupId:small.id,scope:'unit
 const boiler={...result,scenario:{...newScenario('gas'),cooling:'heat-pump'},rows:[{boilerRuntimeFraction:.25}]};
 const burner=equipmentOperation(boiler,'heating');assert.equal(burner.source.kind,'burner');near(burner.stages[0].unitHours,.75);near(burner.stages[1].unitHours,.25);near(burner.cyclingOnMinutes,15);near(burner.cyclingOffMinutes,45);
 assert.ok(operationSources({...result,scenario:newScenario('resistance')},'heating').reason);
-assert.ok(operationSources({...result,scenario:{...newScenario('gas'),cooling:'air-cooled-chiller'}},'cooling').reason);
+assert.equal(operationSources({...result,scenario:newScenario('gas')},'cooling').sources[0].id,model.id);
 const {EquipmentDistributions}=load('components/equipment-distributions.tsx');
 const html=renderToStaticMarkup(createElement(EquipmentDistributions,{results:[result],active:0,onActive:()=>{}}));
-for(const text of ['Equipment stages and cycling','Time at each unit stage','Unit time ON distribution','Units called to run','Individual unit','cycle lengths and starts are not resolved','Stage runtime distribution values','Hourly time ON distribution values','Highest evaluated cooling design loading','Heating remains diagnostic'])assert.ok(html.includes(text),text);
-assert.match(html,/Highest evaluated cooling design loading: <strong>Latent cooling/);
+for(const text of ['Equipment stages and cycling','Time at each unit stage','Unit time ON distribution','Units called to run','Individual unit','cycle lengths and starts are not resolved','Stage runtime distribution values','Hourly time ON distribution values'])assert.ok(html.includes(text),text);
+assert.match(html,/<dt>Latent cooling<\/dt><dd>50%<\/dd>/);
+assert.doesNotMatch(html,/Highest evaluated cooling design loading|Heating remains diagnostic/);
 const {EquipmentOperationGraphs}=load('components/equipment-operation-graphs.tsx');
 const graphHtml=renderToStaticMarkup(createElement(EquipmentOperationGraphs,{data:partial}));assert.match(graphHtml,/unit-hours/);assert.match(graphHtml,/ON minutes/);
 console.log('PASS: independent stage/runtime arithmetic, all catalog stages, lead/lag identities, mixed-size unit selection, time and histogram conservation, idle/missing states, boiler firing, unsupported equipment and rendered controls.');

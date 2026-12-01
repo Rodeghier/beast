@@ -45,18 +45,20 @@ export function bankHeating(groups:PackagedGroup[],outdoor:number,dry:number,mod
  * is not transferred to another zone. All units stage/cycle on their own loads;
  * fans retain full-hour operation across the bank on scheduled calls. */
 export function dispatchHeating(bank:NonNullable<ReturnType<typeof bankHeating>>,need:number,minimumOnMinutes=0) {
-  let electricity=0,delivered=0,belowMinimumStage=false;
+  let electricity=0,delivered=0,belowMinimumStage=false,capacityShortfall=0;
   const totalTons=bank.evaluated.reduce((s,{g})=>s+g.count*g.model.nominal_tons,0);
   const details=bank.evaluated.map(({g,rating,point})=>{
     const zoneShare=g.count*g.model.nominal_tons/totalTons,assignedLoad=Math.max(0,need)*zoneShare;
     const capacity=Math.max(0,point.capacityBtuHr-rating.inferred_supply_fan_heat_Btu_hr);
-    const requestedOperation=packagedCompressorOperation(g.model,"heating",Math.min(assignedLoad,g.count*capacity),capacity,g.count);
+    const availableOutput=Math.min(assignedLoad,g.count*capacity);
+    capacityShortfall+=assignedLoad-availableOutput;
+    const requestedOperation=packagedCompressorOperation(g.model,"heating",availableOutput,capacity,g.count);
     const minimumRuntimeLockout=belowMinimumOnTime(requestedOperation,minimumOnMinutes),requestedOnMinutesPerUnit=compressorOnMinutes(requestedOperation);
-    const served=minimumRuntimeLockout?0:Math.min(assignedLoad,g.count*capacity),op=minimumRuntimeLockout?packagedCompressorOperation(g.model,"heating",0,capacity,g.count):requestedOperation;
+    const served=minimumRuntimeLockout?0:availableOutput,op=minimumRuntimeLockout?packagedCompressorOperation(g.model,"heating",0,capacity,g.count):requestedOperation;
     delivered+=served;electricity+=(point.powerKw-rating.inferred_supply_fan_power_kW)*op.powerEquivalentUnits;belowMinimumStage ||=op.belowMinimumStage;
     return {model:g.model.id,count:g.count,zoneShare,minimumRuntimeLockout,requestedOnMinutesPerUnit,assignedHeatingBtuHr:assignedLoad,unmetHeatingBtuHr:assignedLoad-served,heating:point,heatingPowerEquivalentUnits:op.powerEquivalentUnits,staging:op};
   });
-  return {delivered,electricity:bank.evaluated.some(v=>v.point.powerKw<v.rating.inferred_supply_fan_power_kW)?null:electricity,belowMinimumStage,details};
+  return {delivered,electricity:bank.evaluated.some(v=>v.point.powerKw<v.rating.inferred_supply_fan_power_kW)?null:electricity,belowMinimumStage,capacityShortfall,details};
 }
 export function dispatchCooling(bank:NonNullable<ReturnType<typeof bankCooling>>,sensible:number,latent:number,minimumOnMinutes=0) {
   let unmet=0,electricity=0,delivered=0,belowMinimumStage=false;

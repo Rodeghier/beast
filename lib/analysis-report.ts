@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, breakTextIntoLines, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { scenarioLetter, scenarioName } from "./equipment";
+import { heatPumpHeatingLimitLabel, scenarioLetter, scenarioName } from "./equipment";
 import type { EquipmentResult } from "./equipment-model";
 import { PERFORMANCE_COLORS, PERFORMANCE_METRICS, PERFORMANCE_MONTHS, type PerformanceMetric } from "./performance-metrics";
 import type { AnnualPerformance } from "./utility-billing";
@@ -239,6 +239,10 @@ function scenarioScorecard(page: ReportPage, scenario: Scenario, addPage: () => 
     ["Known unmet heating / cooling load (MMBtu)", `${display(toMmbtu(s.unmetHeatingBtu))} / ${display(toMmbtu(s.unmetCoolingBtu))}`],
     ["Unknown heating / cooling performance hours", `${display(s.unknownHeatingHours, 0)} / ${display(s.unknownCoolingHours, 0)}`],
     ["Recovered MHGRH heat (MMBtu) / hours with unmet reheat", `${display(toMmbtu(s.reheatBtu))} / ${display(s.unmetReheatHours, 0)}`],
+    ...(result.scenario.heating === "heat-pump" ? [
+      ["Warmest heat-pump capacity shortfall", heatPumpHeatingLimitLabel(result.error ? null : result.heatPumpHeatingLimit)],
+      ["Backup heat delivered (MMBtu) / operating hours", `${display(toMmbtu(s.backupHeatingBtu), 2)} / ${display(s.backupHeatingHours, 0)}`],
+    ] : []),
   ], top);
 
   if (performance?.endUses.length) {

@@ -118,8 +118,11 @@ for(const scenario of scenarios){
   assert.equal(csv[0].length,csv[1].length);csv.slice(3).forEach(r=>assert.equal(r.length,csv[2].length));
   for(const name of ['Return_air_CFM','Supply_CFM','Cooling_coil_leaving_DB_F','Final_supply_DB_F','Reheat_electricity_kWh','Reheat_gas_therms','Operating_cooling_SHR','Deliverable_cooling_at_45F_limit_BTU_hr'])assert.ok(csv[2].includes(name));
   const comparison=parseCsv(equipmentComparisonCsv([result]));assert.equal(comparison[0].length,comparison[1].length);
-  const html=renderToStaticMarkup(createElement(EquipmentScenarios,{choices:[scenario],results:[result],active:0,onActive:()=>{},onChange:()=>{}}));
-  assert.match(html,/design reheat demand/);assert.match(html,/Airflow varies within source limits/);
+  const props={choices:[scenario],active:0,onActive:()=>{},onChange:()=>{}};
+  const html=renderToStaticMarkup(createElement(EquipmentScenarios,{...props,results:[result]}));
+  assert.match(html,/Variable Speed Compressor/);
+  assert.doesNotMatch(html,/eFlex|design reheat demand|Airflow varies within source limits|gross cooling at reference|complete energy hours|Precedent cooling data/);
+  assert.match(renderToStaticMarkup(createElement(EquipmentScenarios,{...props,showCoolingReferences:true})),/Precedent cooling data/);
 }
 assert.equal(newScenario().airflowMode,'variable');
 const shortage=solveVariableAirside([{model:COOLING_MODELS[0],heatingModel:heatingModelFor(COOLING_MODELS[0]),count:1}],rows[0],school,'bounded');
