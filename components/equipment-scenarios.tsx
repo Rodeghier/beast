@@ -7,7 +7,7 @@
  */
 
 import { useId } from "react";
-import { coolingFor, scenarioName, EQUIPMENT_NAMES, COOLING_NAMES, BOILER_FUEL_NAMES, type EquipmentScenario, type HeatingEquipment, type CoolingEquipment, type BackupHeating } from "@/lib/equipment";
+import { MAX_EQUIPMENT_COMPARISONS, coolingFor, scenarioName, EQUIPMENT_NAMES, COOLING_NAMES, BOILER_FUEL_NAMES, type EquipmentScenario, type HeatingEquipment, type CoolingEquipment, type BackupHeating } from "@/lib/equipment";
 import { compressorStages, minimumModulatingCapacity } from "@/lib/precedent-stages";
 import { bankRatings, selectionGroupsLabel } from "@/lib/packaged-bank";
 import { AIR_COOLED_CHILLER_KW_PER_TON, type EquipmentResult } from "@/lib/equipment-model";
@@ -48,7 +48,7 @@ function EquipmentEditor({value,onChange}:{value:EquipmentScenario;onChange:(v:E
 }
 export function EquipmentScenarios({choices,onChange,results=[],active,onActive,onAdd,onRemove,onDownload}:{choices:EquipmentScenario[];onChange:(i:number,v:EquipmentScenario)=>void;results?:EquipmentResult[];active:number;onActive:(i:number)=>void;onAdd?:()=>void;onRemove?:(i:number)=>void;onDownload?:()=>void;}) {
  return <section className="equipment-scenarios" aria-label="Equipment scenarios"><h3>Equipment comparison</h3><p>Configure one combination to run an analysis. Add alternatives when you want to compare more setups.</p>
- {onAdd&&<button type="button" className="button secondary add-curve" disabled={choices.length>=3} onClick={onAdd}>Add equipment combination ({choices.length}/3)</button>}
+ {onAdd&&<button type="button" className="button secondary add-curve" disabled={choices.length>=MAX_EQUIPMENT_COMPARISONS} onClick={onAdd}>Add equipment combination ({choices.length}/{MAX_EQUIPMENT_COMPARISONS})</button>}
  <div className="scenario-grid">{choices.map((choice,i)=>{const result=results[i],s=result?.selection,rating=s?bankRatings(s.groups):null;return <div className="scenario-card equipment-editor" key={i}><div className="scenario-title"><h4>{scenarioName(choice)}</h4>{onRemove&&choices.length>1&&<button type="button" className="button text-button" onClick={()=>onRemove(i)}>Remove</button>}</div>
  <EquipmentEditor value={choice} onChange={v=>onChange(i,v)}/>
  {result&&choice.heating==="heat-pump"&&result.backupHeatingCapacityBtuHr!==null&&<p className="equipment-selection"><strong>{(result.backupHeatingCapacityBtuHr/1000).toLocaleString(undefined,{maximumFractionDigits:1})} MBh backup heater output</strong><br/>Sized to full ASHRAE design heating demand after fan heat credit. Compressor runtime charts exclude backup heating.</p>}

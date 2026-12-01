@@ -13,7 +13,7 @@ import type { Place } from "@/lib/climate";
 import type { EquipmentResult } from "@/lib/equipment-model";
 import type { SchoolRow } from "@/lib/school";
 import type { ElectricTariff, LocationEnergyContext, RateTier } from "@/lib/location-energy";
-import { scenarioName } from "@/lib/equipment";
+import { scenarioLetter, scenarioName } from "@/lib/equipment";
 import { annualPerformance } from "@/lib/utility-billing";
 import { AnnualScorecard } from "./annual-scorecard";
 import { totalCo2e, energyEmissions } from "@/lib/emissions";
@@ -66,6 +66,8 @@ export function LocationEnergy({ place, year, results, rows }: { place: Place; y
   const invalidManualRate = manualEnabled && (manualRate === undefined || !Number.isFinite(manualRate) || manualRate < 0);
   const [applied, setApplied] = useState<{ tariffId: string; regionCode: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportError, setReportError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setApplied(null); setError(""); setData(null); setTariffId(""); setRegionCode("");
@@ -90,6 +92,25 @@ export function LocationEnergy({ place, year, results, rows }: { place: Place; y
   // This call applies billing/emission factors to the existing equipment energy.
   // It does not rerun building loads or change the selected unit capacity.
   const performance = useMemo(() => ready ? results.map(result => annualPerformance(result, rows, tariff, region, data?.gas, data?.emissions.naturalGas, manualEnabled ? manualRate : undefined)) : [], [ready, results, rows, tariff, region, data, manualEnabled, manualRate]);
+  async function downloadReport() {
+    if (!ready || !results.length || reportBusy) return;
+    setReportError("");
+    setReportBusy(true);
+    try {
+      const { analysisReport } = await import("@/lib/analysis-report");
+      const pdf = await analysisReport({ location: `${place.name}, ${place.state}`, year, results, performance });
+      const url = URL.createObjectURL(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `BEAST-report-${place.stateCode}-${year}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setReportError("The PDF could not be generated. Try downloading it again.");
+    } finally {
+      setReportBusy(false);
+    }
+  }
   function exportEmissions() {
     if (!data) return;
     const quote = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
@@ -98,7 +119,9 @@ export function LocationEnergy({ place, year, results, rows }: { place: Place; y
     const url = URL.createObjectURL(new Blob([lines.map(line => line.map(quote).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = `equipment-co2e-${place.stateCode}-${year}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return <><AnnualScorecard results={results} performance={performance} location={`${place.name}, ${place.state}`} year={year} loading={loading} ready={ready}>
+  return <><AnnualScorecard results={results} performance={performance} location={`${place.name}, ${place.state}`} year={year} loading={loading} ready={ready}
+      reportAction={<button type="button" className="button primary" onClick={() => void downloadReport()} disabled={!ready || !results.length || reportBusy}><Download size={16}/>{reportBusy ? "Generating PDF…" : "Download PDF report"}</button>}>
+      {reportError && <p role="alert" className="energy-status">{reportError}</p>}
       <div className="scorecard-sources"><label><input type="checkbox" checked={manualEnabled} onChange={event => { setManualEnabled(event.target.checked); setApplied(null); }}/> Use a manual electricity rate</label>
         {manualEnabled && <><label className="energy-select-label" htmlFor="manual-electricity-rate">Electricity rate ($/kWh)<input id="manual-electricity-rate" type="number" min="0" step="any" placeholder="e.g. 0.15" value={manualRateText} aria-invalid={invalidManualRate} aria-describedby="manual-rate-help" onChange={event => { setManualRateText(event.target.value); setApplied(null); }}/></label><p id="manual-rate-help">{invalidManualRate ? "Enter a rate of zero or greater to load results. " : ""}This rate replaces API electricity pricing. No separate demand or fixed charges are added.</p></>}
       </div>
@@ -109,7 +132,7 @@ export function LocationEnergy({ place, year, results, rows }: { place: Place; y
         <div className="source-select-grid">{!!data.electricity.tariffs.length && <label className="energy-select-label" htmlFor="electric-tariff">Utility and tariff<select id="electric-tariff" value={tariffId} onChange={event => { setTariffId(event.target.value); setApplied(null); }}><option value="">No tariff — energy and emissions only</option>{data.electricity.tariffs.map(r => <option key={r.id} value={r.id}>{r.utility} · {r.name}</option>)}</select></label>}{!!data.emissions.regions.length && <label className="energy-select-label" htmlFor="emission-region">Applicable eGRID subregion<select id="emission-region" value={regionCode} onChange={event => { setRegionCode(event.target.value); setApplied(null); }}><option value="">Select the applicable subregion</option>{data.emissions.regions.map(r => <option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}</select></label>}</div>
         {data.electricity.tariffs.length === 0 && <p role="status">{data.electricity.message}</p>}
         <div className="load-results-actions"><button type="button" className="button primary" disabled={loading || invalidManualRate} aria-describedby="load-results-help" onClick={() => setApplied({ tariffId, regionCode })}>Load results</button><p id="load-results-help">{manualEnabled ? "Click Load results to use your manual electricity rate." : !tariff ? "No tariff selected. Load results to view energy and available emissions; electricity cost will be unavailable when electricity is used." : ready ? "Results loaded using the selected tariff structure." : "Your tariff is selected. Click Load results to calculate utility cost."}{!region && " Select the applicable EPA subregion to include CO₂e results."}</p></div>
-        {ready && performance.some(p => p.cost === null) && <div className="energy-status" role="alert"><strong>Some utility costs could not be calculated.</strong>{performance.map((p, i) => p.cost === null && <p key={i}>Scenario {String.fromCharCode(65 + i)}: {p.electricBill.reason || p.gasReason || p.reason || "Required source data are unavailable."}</p>)}<p>Review the tariff details or refresh the API data below, then select Load results again.</p></div>}
+        {ready && performance.some(p => p.cost === null) && <div className="energy-status" role="alert"><strong>Some utility costs could not be calculated.</strong>{performance.map((p, i) => p.cost === null && <p key={i}>Scenario {scenarioLetter(i)}: {p.electricBill.reason || p.gasReason || p.reason || "Required source data are unavailable."}</p>)}<p>Review the tariff details or refresh the API data below, then select Load results again.</p></div>}
         <p>{manualEnabled ? `Manual electricity rate: $${manualRateText || "—"}/kWh` : tariff ? `${tariff.utility} · ${tariff.name}` : "Electricity cost requires a tariff selection."} {region ? `EPA eGRID ${region.year} · ${region.code} · ${n(region.kgCo2ePerKwh, 6)} kg CO₂e/kWh.` : data.emissions.message}</p>
         <p>EPA annual factors stay constant for all weather years. CO₂e includes CO₂, methane and nitrous oxide using AR5 100-year warming potentials (CH₄ 28; N₂O 265). <Source href={data.emissions.sourceUrl}>EPA eGRID</Source></p>
       </div>}

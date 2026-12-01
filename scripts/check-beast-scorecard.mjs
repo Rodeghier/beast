@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { PDFDocument, decodePDFRawStream } from "pdf-lib";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url), cache = new Map();
@@ -120,7 +121,41 @@ const render = (metrics, results = metrics.map(() => result)) => renderToStaticM
 const pendingHtml = renderToStaticMarkup(createElement(AnnualScorecard, { performance: [], results: [result], location: "Test City, WI", year: 2025, loading: false, ready: false }));
 assert.match(pendingHtml, /Load results/);
 assert.doesNotMatch(pendingHtml, /scorecard-scenario/);
-const html = render([performance, performance, performance]);
+const { analysisReport } = load("lib/analysis-report.ts");
+const reportInputs = {
+  location: "Test <City>, Wisconsin", year: 2025,
+  results: Array(5).fill(result), performance: Array(5).fill(manual),
+};
+async function pdfPageText(bytes) {
+  assert.equal(Buffer.from(bytes.subarray(0, 5)).toString(), "%PDF-");
+  const pdf = await PDFDocument.load(bytes);
+  return pdf.getPages().map(page => page.node.Contents().asArray().flatMap(ref => {
+    const operators = Buffer.from(decodePDFRawStream(pdf.context.lookup(ref)).decode()).toString("latin1");
+    return [...operators.matchAll(/<([\dA-F]+)> Tj/g)].map(([, hex]) => Buffer.from(hex, "hex").toString("latin1"));
+  }).join("\n"));
+}
+const report = await pdfPageText(await analysisReport(reportInputs));
+assert.equal(report.length, 7);
+assert.match(report[0], /Test <City>, Wisconsin/);
+assert.match(report[0], /Annual system tradeoffs/);
+assert.match(report[0], /\$1,314/);
+assert.match(report[1], /Monthly system tradeoffs/);
+for (const page of report.slice(0, 2)) {
+  assert.match(page, /Modeled site energy/);
+  assert.match(page, /Estimated utility cost/);
+  assert.match(page, /CO2e emissions/);
+}
+assert.match(report[1], /Jan[\s\S]*Dec/);
+assert.match(report[6], /Scenario E scorecard/);
+assert.match(report[6], /Known unmet heating \/ cooling hours/);
+assert.doesNotMatch(report.join("\n"), /assumptions|Manual electricity rate|Applied electricity tariff|Building inputs/i);
+const unavailable = annualPerformance(result, rows, undefined, undefined);
+const incompleteReport = await pdfPageText(await analysisReport({ ...reportInputs, results: [result], performance: [unavailable] }));
+assert.match(incompleteReport[0], /Unavailable/);
+assert.doesNotMatch(incompleteReport[0], /\$0/);
+assert.equal(incompleteReport[1].match(/Monthly data unavailable/g)?.length, 2);
+const html = render(Array(5).fill(performance));
+assert.match(html, /Scenario E/);
 assert.match(html, /Heat Pump Cooling \+ Electric Resistance Heating/); assert.match(html, /Compare annual performance/); assert.match(html, /Monthly performance/);
 assert.match(html, /Annual energy consumption/); assert.match(html, /Annual CO/);
 assert.doesNotMatch(html, /bypass factor|rated COP/);
