@@ -24,6 +24,7 @@ const {COOLING_MODELS}=load('lib/packaged-cooling.ts');
 const {airflowCoolingPoint,AIRFLOW_COOLING_FIT}=load('lib/airflow-cooling.ts');
 const {variableFanModel,standardFanLimit}=load('lib/variable-fan.ts');
 const {solveVariableAirside,leavingAirState}=load('lib/variable-airside.ts');
+const {airContext,mixAir,enthalpy}=load('lib/mixed-air.ts');
 const {heatingModelFor}=load('lib/packaged-heating.ts');
 const {simulateEquipment,equipmentResultsCsv,equipmentComparisonCsv,BTU_PER_KWH}=load('lib/equipment-model.ts');
 const {equipmentOperationCsv}=load('lib/equipment-operation.ts');
@@ -134,6 +135,24 @@ assert.ok(recoveryAfterDrySizing.rows[0].reheatDelivered>0);
 near(recoveryAfterDrySizing.rows[0].reheatDelivered,air[1].reheatNeed);
 const missing=simulateSchool([raw(80,null)],school);
 assert.equal(simulateEquipment(missing,school,scenarios[1],prepared,sizing).rows[0].electricity,null);
+
+// High outdoor-air fractions on cold heating hours can produce a saturated mixture.
+const ventilatedSchool={...school,ventilationArea:.25};
+const [coldHumid]=simulateSchool([raw(-10,100,{month:1,day:7})],ventilatedSchool);
+const context=airContext(coldHumid,ventilatedSchool);
+const mixed=mixAir(context,4800);
+assert.ok(mixed.condensedHumidityRatio>0);
+near(mixed.wetF,mixed.dryF,1e-6);
+near(enthalpy(celsius(mixed.dryF),mixed.humidityRatio),context.outdoorH*mixed.outdoorFraction+context.returnH*(1-mixed.outdoorFraction),1e-6);
+near(mixed.humidityRatio+mixed.condensedHumidityRatio,context.outdoorW*mixed.outdoorFraction+context.returnW*(1-mixed.outdoorFraction));
+const coldSelection={...prepared,groups:[{...groups[0],count:1}],count:1,totalTons:10,supplyCfm:4800};
+for(const scenario of [scenarios[0],scenarios[2]]){
+  const result=simulateEquipment([coldHumid],ventilatedSchool,scenario,coldSelection,sizing);
+  assert.equal(result.summary.completeHours,1);
+  assert.ok(result.rows[0].fanElectricity>0);
+  assert.ok(result.rows[0].gasTherms>0);
+  near(result.rows[0].coolingElectricity,0);
+}
 
 // Exercise an installed IntelliPak through hourly cooling, heat-pump heating and CSV export.
 const largeModel=COOLING_MODELS.find(m=>m.nominal_tons===130&&m.efficiency==='standard');

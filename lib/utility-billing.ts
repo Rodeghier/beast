@@ -8,6 +8,7 @@
 
 import { energyEmissions } from "./emissions";
 import type { ClimateRow } from "./csv";
+import { dateLabel, timeLabel } from "./school";
 import type { ElectricTariff, EmissionRegion, GasContext, GasCombustion, RateTier } from "./location-energy";
 import { ENERGY_TIER_UNITS } from "./location-energy";
 import type { EquipmentResult } from "./equipment-model";
@@ -154,10 +155,21 @@ export function annualPerformance(result: EquipmentResult, rows: ClimateRow[], t
     return row.year===rows[0].year && row.minute===0 && Number.isInteger(row.hour) && row.hour>=0 && row.hour<24 && date.getUTCMonth()===row.month-1 && date.getUTCDate()===row.day && !(row.month===2&&row.day===29);
   });
   const valid=(n:number|null):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0;
-  const invalid=!!result.error || !result.summary.fullYear || rows.length!==8760 || dates.size!==8760 || !calendar || result.rows.length!==rows.length || result.rows.some(r=>!valid(r.electricity)||!valid(r.gasTherms)||!valid(r.boilerFuelConsumption)||!valid(r.boilerFuelInputBtu));
-  if(invalid){
-    const reason=result.error || result.rows.find(r=>r.electricity===null||r.gasTherms===null)?.status || "A complete year of valid equipment energy is required.";
-    return {endUses:[],months:[],energy:null,cost:null,co2e:null,fuelUnit:result.summary.boilerFuelUnit,electricBill:{months:[],total:null,reason,warnings:[]},reason,emissionsReason:null,gasReason:null};
+  const completeEnergy=(r: EquipmentResult["rows"][number])=>valid(r.electricity)&&valid(r.gasTherms)&&valid(r.boilerFuelConsumption)&&valid(r.boilerFuelInputBtu);
+  const firstIncomplete=result.rows.findIndex(r=>!completeEnergy(r));
+  if(result.error || !result.summary.fullYear || rows.length!==8760 || dates.size!==8760 || !calendar || result.rows.length!==rows.length || firstIncomplete>=0){
+    let reason=result.error || "Annual results require 8,760 unique hourly records for one weather year.";
+    if(!result.error && calendar && rows.length===8760 && dates.size===8760 && result.rows.length===rows.length){
+      const completeHours=result.rows.filter(completeEnergy).length;
+      reason="Annual results require a complete year of valid equipment energy.";
+      if(firstIncomplete>=0){
+        const first=rows[firstIncomplete];
+        const input=first.temperature===null ? "Missing outdoor temperature." : first.humidity===null ? "Missing outdoor relative humidity." :
+          first.dhi===null||first.dni===null||first.ghi===null ? "Missing solar irradiance." : "See the hourly equipment CSV for details.";
+        reason=`${completeHours.toLocaleString()} of 8,760 equipment energy hours are complete. First incomplete hour: ${dateLabel(first)} at ${timeLabel(first)}. ${input}`;
+      }
+    }
+    return {endUses:[],months:[],energy:null,cost:null,co2e:null,fuelUnit:result.summary.boilerFuelUnit,electricBill:{months:[],total:null,reason:null,warnings:[]},reason,emissionsReason:null,gasReason:null};
   }
   const hours=rows.map((row,i)=>({...row,electricity:result.rows[i].electricity!}));
   const electricBill:ElectricityBill=hours.every(h=>h.electricity===0)?{months:Array.from({length:12},()=>({energy:0,demand:0,fixed:0,minimum:0,total:0})),total:0,reason:null,warnings:["No modeled electricity use; no separate electricity account charges assigned."]}:electricityBill(hours,tariff,manualRate);

@@ -89,8 +89,8 @@ function solveGroup(group:PackagedGroup,row:SchoolRow,school:SchoolAssumptions,s
     const fanHeat=fanKw*BTU_PER_KWH;
     const mixed=mixAir({...context,ventilationCfm:admitted},cfm);
     if(!mixed)return null;
-    const sensibleNeed=Math.max(0,zoneSensible+SENSIBLE*admitted*(context.outdoorF-zone)+fanHeat);
-    const latentNeed=Math.max(0,zoneLatent+LATENT*admitted*(context.outdoorW-context.returnW));
+    const sensibleNeed=Math.max(0,zoneSensible+SENSIBLE*(admitted*(context.outdoorF-zone)+cfm*mixed.mixingTemperatureRiseF)+fanHeat);
+    const latentNeed=Math.max(0,zoneLatent+LATENT*(admitted*(context.outdoorW-context.returnW)-cfm*mixed.condensedHumidityRatio));
     const desiredSupplyF=zone-zoneSensible/(SENSIBLE*cfm);
     const called=sensibleNeed>1e-6||latentNeed>1e-6;
     const point=called?airflowCoolingPoint(group.model,context.outdoorF,mixed.wetF,mixed.dryF,cfm/count,mode):null;
