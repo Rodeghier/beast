@@ -19,7 +19,7 @@ export function AnnualScorecard({results,performance,location,year,loading,ready
 
  {!!(s.unknownHeatingHours+s.unknownCoolingHours)&&<p className="model-error">Incomplete performance data: {number(s.unknownHeatingHours)} heating and {number(s.unknownCoolingHours)} cooling hours remain unavailable. Annual totals require complete hourly energy.</p>}
  <div className="scorecard-grid"><div><span>Annual energy consumption</span><strong>{number(p.energy,1)}{p.energy!==null&&<small>MMBtu site energy</small>}</strong><p>{p.reason||`${number(s.electricity)} kWh electricity + ${number(s.gasTherms,1)} therms gas`}</p></div>
- <div><span>Annual utility cost · estimate</span><strong>{p.cost===null?"Unavailable":money(p.cost)}</strong><p>{p.electricBill.reason||p.gasReason||"Electricity tariff or manual rate; EIA monthly gas benchmark when used"}</p></div>
+ <div><span>Annual utility cost · estimate</span><strong>{p.cost===null?"Unavailable":money(p.cost)}</strong><p>{p.reason||p.electricBill.reason||p.gasReason||"Electricity tariff or manual rate; EIA monthly gas benchmark when used"}</p></div>
  <div><span>Annual CO₂e emissions</span><strong>{number(p.co2e,1)}{p.co2e!==null&&<small>metric tons CO₂e</small>}</strong><p>{p.emissionsReason||p.reason||"EPA electricity generation and natural-gas combustion factors"}</p></div></div>
  {r.scenario.heating==="heat-pump"&&!r.error&&<p className="service-note">
    <strong>Heat-pump heating capacity:</strong> {r.heatPumpHeatingLimit?.outdoorF!=null?"Warmest hourly shortfall at ":""}{heatPumpHeatingLimitLabel(r.heatPumpHeatingLimit)}.<br/>

@@ -25,7 +25,7 @@ import type { DesignSizing } from "./design-sizing";
 
 export const BTU_PER_KWH=3412.141633;
 export { CYCLING_DEGRADATION_COEFFICIENT, cyclingRuntimeFraction, stagedPowerFraction, stagedSystemOperation } from "./equipment-staging";
-export const EQUIPMENT_MODEL_VERSION="equipment-intellipak-economizer-21.9";
+export const EQUIPMENT_MODEL_VERSION="equipment-intellipak-economizer-21.10";
 export type { PackagedSelection } from "./packaged-bank";
 import { bankRatings, bankCooling, bankHeating, dispatchCooling, dispatchHeating, selectionGroupsLabel, type PackagedSelection } from "./packaged-bank";
 import { optimizePackagedBank } from "./packaged-optimizer";
@@ -339,7 +339,7 @@ export function equipmentCsvMetadata(school:SchoolAssumptions,result:EquipmentRe
     Heating_fit_coefficients:s&&result.scenario.heating==="heat-pump"?JSON.stringify({groups:s.groups.map(({heatingModel:h,count})=>({count,table:h.table,capacity:h.intellipak?undefined:h.capacity_coefficients,power:h.power_coefficients,referenceBtuHr:h.reference_capacity_Btu_hr,referencePowerKw:h.reference_power_kW})),terms:"x=(outdoor_F-47)/40; y=(entering_DB_F-70)/20; [1,x,y,x^2,xy,y^2,x^3,x^2y,xy^2,y^3,x^4,x^3y,x^2y^2,xy^3,y^4]"}):null,
     Heating_basis:s&&result.scenario.heating==="heat-pump"?HEATING_BASIS:null,Heating_energy_basis:gasHeat?"Gas input is delivered heater output divided by the entered efficiency. On/off runtime is delivered output divided by design capacity.":s?"Supply fan runs on heat/cool/ventilation calls. Credit fan heat before heater demand; HP coil capacity/input exclude the inferred fan component before duty scaling. Sum coil heating, non-supply-fan cooling and supply-fan electricity exactly once.":null,
     Economizer_basis:modelsMhgrh?ECONOMIZER_BASIS:null,
-    Mixing_basis:"Outdoor-air fraction equals admitted outdoor air (scheduled ventilation plus any economizer flow) divided by operating supply CFM. Report ventilation shortfall separately. Standard-volume dry-air approximation at 101325 Pa. Mix humidity ratio and enthalpy to solve mixed dry bulb and wet bulb. Infiltration stays in building loads.",
+    Mixing_basis:"Outdoor-air fraction equals admitted outdoor air (scheduled ventilation plus any economizer flow) divided by operating supply CFM. Report ventilation shortfall separately. Standard-volume dry-air approximation at 101325 Pa. Mix humidity ratio and enthalpy to solve mixed dry bulb and wet bulb. If the mixture supersaturates, solve at the same moist-air enthalpy on the saturation boundary and remove condensed moisture. Infiltration stays in building loads.",
     Return_air_basis:"Zone dry bulb from clamped building free-float temperature; RH from building indoor RH target.",Cooling_power_basis:result.scenario.airflowMode==="fixed"?COOLING_POWER_BASIS:"Full-output compressor/condenser input uses the nominal non-supply-fan rating; compressor staging and cycling scale that input. No airflow-dependent compressor input-power curve is supplied. Supply-fan power varies with operating airflow using the cubic law and standard-motor limits, and is counted separately once.",Fan_operation:"Full-hour fan during scheduled occupied operation or any heating/cooling/ventilation call. Fan heat enters signed sensible balance and reduces heating coil demand. Heating/cooling kWh exclude separately counted supply fan. Fan proxy is inferred from each model family’s supplied ratings.",Pending:"No off-rating compressor input-power curve, heating-coil capacity correction for airflow, or additional defrost term is supplied."};
 }
 
