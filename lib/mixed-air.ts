@@ -31,12 +31,31 @@ export function mixAir(context: AirContext | null, supplyCfm: number) {
   // loads retain the full requested ventilation load for a conservative check.
   const fraction=Math.min(1,context.ventilationCfm/supplyCfm);
   const unmetVentilationCfm=Math.max(0,context.ventilationCfm-supplyCfm);
-  const humidity=(1-fraction)*context.returnW+fraction*context.outdoorW;
+  const mixedHumidity=(1-fraction)*context.returnW+fraction*context.outdoorW;
   const h=(1-fraction)*context.returnH+fraction*context.outdoorH;
   // Mix W and h first, then solve temperature from the enthalpy equation.
   // The supply fan is accounted for later; do not add its heat here a second time.
-  const dryF=fahrenheit((h-2501*humidity)/(1.006+1.86*humidity));
+  const initialDryC=(h-2501*mixedHumidity)/(1.006+1.86*mixedHumidity);
+  let dryF=fahrenheit(initialDryC), humidity=mixedHumidity;
+  const saturated=humidityRatio(initialDryC,100);
+  if(saturated!==null&&mixedHumidity>saturated+1e-10){
+    // Cold outdoor air mixed with humid return air can form condensate.
+    // Solve at saturation on the same moist-air enthalpy line, neglecting
+    // condensate enthalpy and assuming the condensed moisture leaves the air.
+    let low=initialDryC, high=celsius(Math.max(context.outdoorF,context.returnF));
+    for(let i=0;i<32;i++){
+      const mid=(low+high)/2;
+      const saturation=humidityRatio(mid,100);
+      if(saturation===null||enthalpy(mid,saturation)>=h)high=mid;
+      else low=mid;
+    }
+    const saturatedHumidity=humidityRatio(high,100);
+    if(saturatedHumidity===null)return null;
+    dryF=fahrenheit(high);
+    humidity=saturatedHumidity;
+  }
   const wetF=wetBulbF(dryF,humidity);
   if (wetF===null) return null;
-  return {dryF,wetF,humidityRatio:humidity,outdoorFraction:fraction,returnDryF:context.returnF,supplyCfm,unmetVentilationCfm};
+  return {dryF,wetF,humidityRatio:humidity,condensedHumidityRatio:mixedHumidity-humidity,
+    mixingTemperatureRiseF:dryF-fahrenheit(initialDryC),outdoorFraction:fraction,returnDryF:context.returnF,supplyCfm,unmetVentilationCfm};
 }
