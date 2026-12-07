@@ -13,6 +13,7 @@ export type EquipmentScenario = { heating: HeatingEquipment; efficiency: "standa
   cooling?: "packaged" | "campus-chilled-water";
   campusSupplyCfm?: number | null;
   campusFanWattsPerCfm?: number | null;
+  campusWaterDeltaF?: number | null;
   // Read the efficiency entered for an older large-boiler scenario.
   boilerSizeClass?: "small" | "large"; largeBoilerEfficiencyPercent?: number | null };
 export const curveRangeMode = (scenario: EquipmentScenario): CurveRangeMode => scenario.rangeMode ?? "bounded";
