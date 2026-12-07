@@ -13,7 +13,7 @@ import { equipmentOperationCsv } from "./equipment-operation";
 import { parseCsv } from "./csv";
 import { schoolCsv, type SchoolAssumptions, type SchoolRow } from "./school";
 import type { SolarLocation } from "./solar";
-import { coolingEquipmentName, curveRangeMode, gasHeatingEfficiency, scenarioName, EQUIPMENT_NAMES, validGasEfficiency, validateBackup, type EquipmentScenario, type HeatPumpHeatingLimit } from "./equipment";
+import { campusHeatingCop, coolingEquipmentName, curveRangeMode, gasHeatingEfficiency, scenarioName, EQUIPMENT_NAMES, validGasEfficiency, validateBackup, type EquipmentScenario, type HeatPumpHeatingLimit } from "./equipment";
 import { HEATING_BASIS } from "./packaged-heating";
 import { CURVE_RANGE_BASIS } from "./curve-evaluation";
 import { airContext, mixAir } from "./mixed-air";
@@ -34,6 +34,7 @@ export function chilledWaterGallons(loadBtuHr:number|null|undefined,deltaF:numbe
   return flow===null?null:60*flow;
 }
 const CAMPUS_COIL_BASIS="Ideal coil serves sensible and latent loads in proportion up to the occupied design peak including fan heat. Fan airflow scales with the larger of the heating and cooling design-load fractions, with scheduled ventilation as a floor and entered supply CFM as a cap. Fan input follows the cubic airflow law; all fan input becomes supply-air heat. Cooling is purchased thermal energy in ton-hours. Plant electricity, pumping, coil psychrometrics, reheat and economizer operation are outside this model.";
+const CAMPUS_HEAT_PUMP_BASIS="Heating capacity is the occupied design heating peak after fan heat credit. Delivered heat is capped at that capacity. Heating electricity excludes the supply fan and uses a constant COP. Outdoor-temperature effects, defrost and backup heat are outside this model.";
 export { CYCLING_DEGRADATION_COEFFICIENT, cyclingRuntimeFraction, stagedPowerFraction, stagedSystemOperation } from "./equipment-staging";
 export const EQUIPMENT_MODEL_VERSION="equipment-intellipak-economizer-21.10";
 export type { PackagedSelection } from "./packaged-bank";
@@ -91,6 +92,8 @@ export function simulateFixedAirflowReference(rows:SchoolRow[],school:SchoolAssu
 
 function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenario:EquipmentScenario,preparedSelection:PackagedSelection|null|undefined,sizing:DesignSizing|undefined,referenceAirside:boolean):EquipmentResult {
   const campus=scenario.cooling==="campus-chilled-water";
+  const campusHeatPump=campus&&scenario.heating==="heat-pump";
+  const campusCop=campusHeatPump?campusHeatingCop(scenario):null;
   const packaged=!campus&&scenario.heating==="heat-pump";
   const rangeMode=curveRangeMode(scenario);
   const variableAirflow=!referenceAirside;
@@ -106,7 +109,7 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
   const coolingLoad=(r:SchoolRow)=>!validCooling(r)?null:-r.sensibleCooling!-r.latentCooling!;
   const peakCooling=Math.max(0,...designRows.map(r=>coolingLoad(r)??0));
   const peakHeating=Math.max(0,...designRows.map(r=>finite(r.heating)?r.heating:0));
-  const campusError=!campus?null:scenario.heating==="heat-pump"?"Select natural gas or electric resistance heating for the campus chilled-water air handler."
+  const campusError=!campus?null:campusHeatPump&&(!finite(campusCop)||campusCop<=0)?"Enter a positive heat-pump heating COP."
     :!finite(campusCfm)||campusCfm<=0||!finite(campusWatts)||campusWatts<=0?"Enter positive maximum supply airflow and design fan watts per CFM."
     :!finite(campusDeltaF)||campusDeltaF<=0?"Enter a positive chilled-water temperature rise in °F."
     :designRows.some(r=>coolingLoad(r)===null||!finite(r.heating))?"Campus coil sizing requires complete occupied design loads.":null;
@@ -131,7 +134,7 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
   const designAir=variableAirflow&&selection?designRows.map(r=>solveVariableAirside(selection.groups,r,school,rangeMode,fanRuns(r),{...airsideOptions,minimumOnMinutes:0})):[];
   const peakHeat=designRows.some(r=>finite(r.heating))?Math.max(0,...designRows.map((r,i)=>finite(r.heating)?Math.max(0,r.heating-(variableAirflow?designAir[i]?.fanHeat??0:ratedFanHeat??0)):0)):null;
   const reheatCapacityBtuHr=variableAirflow&&selection?Math.max(0,...designAir.map((p,i)=>p?p.reheatNeed+(packaged&&p.delivered>0&&!(finite(designRows[i].temperatureF)&&finite(scenario.backupSwitchoverF)&&designRows[i].temperatureF!<=scenario.backupSwitchoverF)?p.primaryHeatNeed:0):0)):null;
-  const backupError=validateBackup(scenario);
+  const backupError=packaged?validateBackup(scenario):null;
   const gasEfficiencyPercent=gasHeatingEfficiency(scenario);
   const heatingCapacityBtuHr=campus?campusCapacity===null?null:Math.max(...campusDesign.map(r=>r?.heat??0)):packaged?selection?.referenceHeatingBtuHr??null:peakHeat;
   const configurationError=scenario.heating==="gas"&&!validGasEfficiency(gasEfficiencyPercent)
@@ -167,7 +170,8 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
     const hpOperation=hpPoint&&finite(adjusted?.heat)
       ?dispatchHeating(hpPoint,adjusted.heat,hp?school.minimumCompressorOnMinutes:0):null;
     const heatPumpCapacityShortfall=adjusted?.heat===0&&packaged&&finite(r.heating)&&r.heating>0?0:hpOperation?.capacityShortfall??null;
-    let availableHeating:number|null=null,deliveredHeating:number|null=null,unmetHeating:number|null=null,heatingElectricity:number|null=null,gasTherms:number|null=packaged||scenario.heating==="resistance"?0:null,boilerFuelConsumption:number|null=packaged||scenario.heating==="resistance"?0:null,boilerFuelUnit:BoilerFuelUnit|null=scenario.heating==="gas"||packaged&&scenario.backupHeating==="gas"?"therms":null,boilerFuelInputBtu:number|null=packaged||scenario.heating==="resistance"?0:null,heatingCop:number|null=null,boilerPartLoadRatio:number|null=null,boilerRuntimeFraction:number|null=null;
+    const usesElectricHeat=packaged||campusHeatPump||scenario.heating==="resistance";
+    let availableHeating:number|null=null,deliveredHeating:number|null=null,unmetHeating:number|null=null,heatingElectricity:number|null=null,gasTherms:number|null=usesElectricHeat?0:null,boilerFuelConsumption:number|null=usesElectricHeat?0:null,boilerFuelUnit:BoilerFuelUnit|null=scenario.heating==="gas"||packaged&&scenario.backupHeating==="gas"?"therms":null,boilerFuelInputBtu:number|null=usesElectricHeat?0:null,heatingCop:number|null=null,boilerPartLoadRatio:number|null=null,boilerRuntimeFraction:number|null=null;
     if(packaged&&backupError){
       backupHeatingElectricity=null;backupGasTherms=null;backupDeliveredHeating=null;
       gasTherms=null;boilerFuelConsumption=null;boilerFuelInputBtu=null;
@@ -207,7 +211,11 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
       // converts delivered heater heat to therms; resistance converts it directly to kWh.
       const heaterOutput=Math.min(adjusted.heat,heatingCapacityBtuHr??0);
       deliveredHeating=Math.min(r.heating,heaterOutput+fanHeat!);unmetHeating=Math.max(0,r.heating-deliveredHeating);
-      if(scenario.heating==="resistance"){heatingElectricity=heaterOutput/BTU_PER_KWH;heatingCop=r.heating>0?1:null;}
+      if(campusHeatPump&&campusCop!==null){
+        heatingElectricity=heaterOutput/(BTU_PER_KWH*campusCop);
+        heatingCop=heaterOutput>0?campusCop:null;
+        if(heaterOutput>0)issues.push(CAMPUS_HEAT_PUMP_BASIS);
+      }else if(scenario.heating==="resistance"){heatingElectricity=heaterOutput/BTU_PER_KWH;heatingCop=r.heating>0?1:null;}
       else {
         heatingElectricity=0;
         const boiler=calculateNoncondensingOnOffBoilerHour(adjusted.heat,heatingCapacityBtuHr,gasEfficiencyPercent);
@@ -269,7 +277,7 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
         if(cold.boundaryEstimate)issues.push("Cooling uses estimated performance at the nearest supplied temperature boundary.");
       }
     }
-    const heatingCompressorElectricity=packaged?heatingElectricity:0;
+    const heatingCompressorElectricity=packaged||campusHeatPump?heatingElectricity:0;
     let recoveredBuildingHeat=0;
     let reheatNeed:number|null=0,reheatDelivered:number|null=0,reheatElectricity:number|null=0,reheatGasTherms:number|null=0,unmetReheat:number|null=0,supplyDryF:number|null=null;
     if(variableAirflow&&!campus){
@@ -387,7 +395,7 @@ export function equipmentCsvMetadata(school:SchoolAssumptions,result:EquipmentRe
   if(result.campusCooling)return {
     ...result.sizing?.metadata,
     Scenario:scenarioName(result.scenario),
-    Heating_equipment:EQUIPMENT_NAMES[result.scenario.heating],
+    Heating_equipment:result.scenario.heating==="heat-pump"?"Heat Pump":EQUIPMENT_NAMES[result.scenario.heating],
     Cooling_equipment:coolingEquipmentName(result.scenario),
     Airflow_mode:"variable",
     Campus_coil_basis:CAMPUS_COIL_BASIS,
@@ -400,6 +408,8 @@ export function equipmentCsvMetadata(school:SchoolAssumptions,result:EquipmentRe
     Campus_chilled_water_ton_hours_available_hours:result.campusCooling.tonHours,
     Campus_chilled_water_gallons_circulated_available_hours:result.campusCooling.gallons,
     Heating_capacity_BTU_hr:result.heatingCapacityBtuHr,
+    Campus_heat_pump_heating_COP:result.scenario.heating==="heat-pump"?campusHeatingCop(result.scenario):null,
+    Campus_heat_pump_heating_basis:result.scenario.heating==="heat-pump"?CAMPUS_HEAT_PUMP_BASIS:null,
     Boiler_thermal_efficiency_percent:result.scenario.heating==="gas"?gasHeatingEfficiency(result.scenario):null,
   };
   const s=result.selection,rating=s?bankRatings(s.groups):null;
@@ -436,6 +446,6 @@ export function equipmentResultsCsv(rows:SchoolRow[],school:SchoolAssumptions,re
 }
 export function equipmentComparisonCsv(results:EquipmentResult[]):string {
   const includeCampus=results.some(r=>r.campusCooling);
-  return [line(["Scenario","Airflow_mode","Reheat_capacity_BTU_hr","Reheat_electricity_kWh_available_hours","Reheat_gas_therms_available_hours","Unmet_reheat_hours","Backup_heating","Backup_switchover_outdoor_F","Backup_gas_efficiency_percent","Backup_capacity_BTU_hr","Heating_equipment","Boiler_fuel","Boiler_firing_mode","Boiler_efficiency_metric","Cooling_scope","Units","Nominal_tons_each","Total_nominal_tons","Heating_capacity_BTU_hr","Heating_capacity_basis","Sizing_provisional","Unverified_design_cooling_hours","Unverified_design_heating_hours","Heating_airflow_approximation","Electricity_kWh_available_hours","Supply_fan_kWh_available_hours","Gas_therms_available_hours","Boiler_fuel_quantity_available_hours","Boiler_fuel_unit","Boiler_fuel_input_BTU_available_hours","Complete_energy_hours","Full_year","Unmet_heating_BTU_available_hours","Unmet_cooling_BTU_available_hours","Curve_range_mode","Boundary_estimated_heating_hours","Boundary_estimated_cooling_hours","Stage_preference","Heating_cycling_share_percent","Cooling_cycling_share_percent","Sizing_basis","Design_station_WMO","ASHRAE_edition","Heating_design_percent","Cooling_design_percent","Installed_groups","Optimization_complete","Heat_pump_warmest_capacity_shortfall_outdoor_F","Heat_pump_capacity_shortfall_boundary_estimate","Heat_pump_capacity_unknown_hours",...(includeCampus?["Campus_coil_capacity_BTU_hr","Campus_water_delta_T_F","Campus_design_water_flow_GPM","Campus_chilled_water_gallons_circulated_available_hours","Campus_chilled_water_ton_hours_available_hours"]:[])]),
-    ...results.map(r=>{const gasHeat=r.scenario.heating==="gas";return line([scenarioName(r.scenario),r.campusCooling?"variable":r.scenario.airflowMode??"variable",r.reheatCapacityBtuHr,r.summary.reheatElectricity,r.summary.reheatGasTherms,r.summary.unmetReheatHours,r.scenario.heating==="heat-pump"?r.scenario.backupHeating:null,r.scenario.heating==="heat-pump"?r.scenario.backupSwitchoverF:null,r.scenario.heating==="heat-pump"&&r.scenario.backupHeating==="gas"?r.scenario.backupGasEfficiencyPercent:null,r.backupHeatingCapacityBtuHr,EQUIPMENT_NAMES[r.scenario.heating],gasHeat?"natural-gas":null,gasHeat?"on-off":null,gasHeat?"Thermal efficiency":null,coolingEquipmentName(r.scenario),r.selection?.count,r.selection?.groups.length===1?r.selection.groups[0].model.nominal_tons:null,r.selection?.totalTons,r.heatingCapacityBtuHr,r.scenario.heating==="heat-pump"?"47 F outdoor / 70 F entering DB, catalog nominal airflow":"ASHRAE design heater output after fan heat credit",r.selection?.provisional,r.selection?.unverifiedCoolingHours,r.selection?.unverifiedHeatingHours,r.selection?.heatingAirflowApproximation,r.summary.electricity,r.summary.fanElectricity,r.summary.gasTherms,r.summary.boilerFuelConsumption,r.summary.boilerFuelUnit,r.summary.boilerFuelInputBtu,r.summary.completeHours,r.summary.fullYear,r.summary.unmetHeatingBtu,r.summary.unmetCoolingBtu,curveRangeMode(r.scenario),r.summary.estimatedHeatingHours,r.summary.estimatedCoolingHours,r.scenario.stage,r.summary.heatingCyclingSharePercent,r.summary.coolingCyclingSharePercent,r.sizing?.basis,r.sizing?.metadata.Design_station_WMO,r.sizing?.metadata.ASHRAE_edition,r.sizing?.metadata.Heating_design_percent,r.sizing?.metadata.Cooling_design_percent,r.selection?selectionGroupsLabel(r.selection):null,r.selection?.optimizationComplete,r.heatPumpHeatingLimit?.outdoorF,r.heatPumpHeatingLimit?.outdoorF!=null?r.heatPumpHeatingLimit.boundaryEstimate:null,r.heatPumpHeatingLimit?.unknownHours,...(includeCampus?[r.campusCooling?.capacityBtuHr,r.campusCooling?r.scenario.campusWaterDeltaF:null,r.campusCooling?.designFlowGpm,r.campusCooling?.gallons,r.campusCooling?.tonHours]:[])]);})].join("\r\n");
+  return [line(["Scenario","Airflow_mode","Reheat_capacity_BTU_hr","Reheat_electricity_kWh_available_hours","Reheat_gas_therms_available_hours","Unmet_reheat_hours","Backup_heating","Backup_switchover_outdoor_F","Backup_gas_efficiency_percent","Backup_capacity_BTU_hr","Heating_equipment","Boiler_fuel","Boiler_firing_mode","Boiler_efficiency_metric","Cooling_scope","Units","Nominal_tons_each","Total_nominal_tons","Heating_capacity_BTU_hr","Heating_capacity_basis","Sizing_provisional","Unverified_design_cooling_hours","Unverified_design_heating_hours","Heating_airflow_approximation","Electricity_kWh_available_hours","Supply_fan_kWh_available_hours","Gas_therms_available_hours","Boiler_fuel_quantity_available_hours","Boiler_fuel_unit","Boiler_fuel_input_BTU_available_hours","Complete_energy_hours","Full_year","Unmet_heating_BTU_available_hours","Unmet_cooling_BTU_available_hours","Curve_range_mode","Boundary_estimated_heating_hours","Boundary_estimated_cooling_hours","Stage_preference","Heating_cycling_share_percent","Cooling_cycling_share_percent","Sizing_basis","Design_station_WMO","ASHRAE_edition","Heating_design_percent","Cooling_design_percent","Installed_groups","Optimization_complete","Heat_pump_warmest_capacity_shortfall_outdoor_F","Heat_pump_capacity_shortfall_boundary_estimate","Heat_pump_capacity_unknown_hours",...(includeCampus?["Campus_coil_capacity_BTU_hr","Campus_heat_pump_heating_COP","Campus_water_delta_T_F","Campus_design_water_flow_GPM","Campus_chilled_water_gallons_circulated_available_hours","Campus_chilled_water_ton_hours_available_hours"]:[])]),
+    ...results.map(r=>{const gasHeat=r.scenario.heating==="gas";const packagedHeatPump=!r.campusCooling&&r.scenario.heating==="heat-pump";return line([scenarioName(r.scenario),r.campusCooling?"variable":r.scenario.airflowMode??"variable",r.reheatCapacityBtuHr,r.summary.reheatElectricity,r.summary.reheatGasTherms,r.summary.unmetReheatHours,packagedHeatPump?r.scenario.backupHeating:null,packagedHeatPump?r.scenario.backupSwitchoverF:null,packagedHeatPump&&r.scenario.backupHeating==="gas"?r.scenario.backupGasEfficiencyPercent:null,r.backupHeatingCapacityBtuHr,r.campusCooling&&r.scenario.heating==="heat-pump"?"Heat Pump":EQUIPMENT_NAMES[r.scenario.heating],gasHeat?"natural-gas":null,gasHeat?"on-off":null,gasHeat?"Thermal efficiency":null,coolingEquipmentName(r.scenario),r.selection?.count,r.selection?.groups.length===1?r.selection.groups[0].model.nominal_tons:null,r.selection?.totalTons,r.heatingCapacityBtuHr,packagedHeatPump?"47 F outdoor / 70 F entering DB, catalog nominal airflow":"ASHRAE design heater output after fan heat credit",r.selection?.provisional,r.selection?.unverifiedCoolingHours,r.selection?.unverifiedHeatingHours,r.selection?.heatingAirflowApproximation,r.summary.electricity,r.summary.fanElectricity,r.summary.gasTherms,r.summary.boilerFuelConsumption,r.summary.boilerFuelUnit,r.summary.boilerFuelInputBtu,r.summary.completeHours,r.summary.fullYear,r.summary.unmetHeatingBtu,r.summary.unmetCoolingBtu,curveRangeMode(r.scenario),r.summary.estimatedHeatingHours,r.summary.estimatedCoolingHours,r.campusCooling?null:r.scenario.stage,r.summary.heatingCyclingSharePercent,r.summary.coolingCyclingSharePercent,r.sizing?.basis,r.sizing?.metadata.Design_station_WMO,r.sizing?.metadata.ASHRAE_edition,r.sizing?.metadata.Heating_design_percent,r.sizing?.metadata.Cooling_design_percent,r.selection?selectionGroupsLabel(r.selection):null,r.selection?.optimizationComplete,r.heatPumpHeatingLimit?.outdoorF,r.heatPumpHeatingLimit?.outdoorF!=null?r.heatPumpHeatingLimit.boundaryEstimate:null,r.heatPumpHeatingLimit?.unknownHours,...(includeCampus?[r.campusCooling?.capacityBtuHr,r.campusCooling&&r.scenario.heating==="heat-pump"?campusHeatingCop(r.scenario):null,r.campusCooling?r.scenario.campusWaterDeltaF:null,r.campusCooling?.designFlowGpm,r.campusCooling?.gallons,r.campusCooling?.tonHours]:[])]);})].join("\r\n");
 }
