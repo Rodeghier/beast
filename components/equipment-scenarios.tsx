@@ -7,7 +7,7 @@
  */
 
 import { useId } from "react";
-import { MAX_EQUIPMENT_COMPARISONS, campusHeatingCop, gasHeatingEfficiency, heatPumpHeatingLimitLabel, scenarioName, EQUIPMENT_NAMES, type EquipmentScenario, type HeatingEquipment, type BackupHeating } from "@/lib/equipment";
+import { CEE497_AHU_SELECTION, MAX_EQUIPMENT_COMPARISONS, campusHeatingCop, gasHeatingEfficiency, heatPumpHeatingLimitLabel, scenarioName, EQUIPMENT_NAMES, type EquipmentScenario, type HeatingEquipment, type BackupHeating } from "@/lib/equipment";
 import { BTU_PER_TON_HOUR } from "@/lib/equipment-model";
 import { compressorStages, minimumModulatingCapacity } from "@/lib/precedent-stages";
 import { selectionGroupsLabel } from "@/lib/packaged-bank";
@@ -19,14 +19,19 @@ function EquipmentEditor({value,onChange}:{value:EquipmentScenario;onChange:(v:E
   <fieldset className="equipment-fields"><legend className="sr-only">Equipment choices</legend>
   <label htmlFor={`${id}-cooling`}>Cooling equipment<select id={`${id}-cooling`} value={value.cooling??"packaged"} onChange={e=>{
     const cooling=e.target.value as EquipmentScenario["cooling"];
-    onChange({...value,cooling});
+    const defaults=cooling==="campus-chilled-water"&&value.campusSupplyCfm===undefined?CEE497_AHU_SELECTION:{};
+    onChange({...defaults,...value,cooling});
   }}><option value="packaged">{EQUIPMENT_NAMES["heat-pump"]}</option><option value="campus-chilled-water">Campus Chilled Water</option></select></label>
   <label htmlFor={`${id}-heating`}>Heating equipment<select id={`${id}-heating`} value={value.heating} onChange={e=>onChange({...value,heating:e.target.value as HeatingEquipment})}>{Object.entries(EQUIPMENT_NAMES).map(([key,name])=><option key={key} value={key}>{campus&&key==="heat-pump"?"Heat Pump":name}</option>)}</select></label>
   {campus?<><label>Maximum supply airflow (CFM)<input type="number" min="1" step="any" required value={value.campusSupplyCfm??""} onChange={e=>onChange({...value,campusSupplyCfm:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
-    <label>Design fan power (W/CFM)<input type="number" min="0.001" step="any" required value={value.campusFanWattsPerCfm??""} onChange={e=>onChange({...value,campusFanWattsPerCfm:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
+    <label>Design supply fan power (W/CFM)<input type="number" min="0.001" step="any" required value={value.campusFanWattsPerCfm??""} onChange={e=>onChange({...value,campusFanWattsPerCfm:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
+    <label>Design return/exhaust fan power (kW)<input type="number" min="0" step="any" value={value.campusReturnFanKw??""} onChange={e=>onChange({...value,campusReturnFanKw:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
     <label>Chilled-water ΔT (°F)<input type="number" min="0.001" step="any" required value={value.campusWaterDeltaF??""} onChange={e=>onChange({...value,campusWaterDeltaF:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Return water temperature minus supply water temperature.</small></label>
     {value.heating==="heat-pump"&&<label>Heat-pump heating COP<input type="number" min="0.001" step="any" required value={campusHeatingCop(value)??""} onChange={e=>onChange({...value,campusHeatingCop:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>BEAST uses this constant COP and sizes heating to the occupied design peak after fan heat credit.</small></label>}
-    <p className="scenario-description">The fan varies with load and scheduled ventilation. BEAST sizes the ideal coil to the occupied design peak and reports campus cooling in ton-hours.</p>
+    <label>Total chilled-water coil capacity (BTU/hr)<input type="number" min="1" step="any" value={value.campusCoolingCapacityBtuHr??""} onChange={e=>onChange({...value,campusCoolingCapacityBtuHr:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Leave blank to size from the occupied design load.</small></label>
+    {value.campusCoolingCapacityBtuHr!=null&&<label>Sensible chilled-water coil capacity (BTU/hr)<input type="number" min="1" max={value.campusCoolingCapacityBtuHr} step="any" value={value.campusSensibleCapacityBtuHr??""} onChange={e=>onChange({...value,campusSensibleCapacityBtuHr:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>The remaining capacity serves latent load.</small></label>}
+    {value.heating==="gas"&&<label>Boiler-fed hot-water coil capacity (BTU/hr)<input type="number" min="1" step="any" value={value.campusHeatingCapacityBtuHr??""} onChange={e=>onChange({...value,campusHeatingCapacityBtuHr:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Leave blank to size from the occupied design load.</small></label>}
+    <p className="scenario-description">Initial equipment values come from the CEE497 AHU-1 selection. The fans vary with load and scheduled ventilation.</p>
   </>:<>
   {value.stage!=="variable"&&<label htmlFor={`${id}-family`}>Heat-pump efficiency family<select id={`${id}-family`} value={value.efficiency} onChange={e=>onChange({...value,efficiency:e.target.value as EquipmentScenario["efficiency"]})}><option value="standard">Standard efficiency</option><option value="high">High efficiency</option></select></label>}
   <label htmlFor={`${id}-stage`}>Stage<select id={`${id}-stage`} value={value.stage} onChange={e=>onChange({...value,stage:e.target.value as EquipmentScenario["stage"]})}><option value="automatic">Automatic</option><option value="single">Single-stage</option><option value="multi">Multi-stage</option><option value="variable">Variable Speed Compressor</option></select><small>BEAST selects the equipment size from the loads. Supply-fan operation follows the selected airflow mode independently of compressor stages.</small></label>
@@ -50,11 +55,12 @@ export function EquipmentScenarios({choices,onChange,results=[],active,onActive,
  <div className="scenario-grid">{choices.map((choice,i)=>{const result=results[i],s=result?.selection;return <div className="scenario-card equipment-editor" key={i}><div className="scenario-title"><h4>{scenarioName(choice)}</h4>{onRemove&&choices.length>1&&<button type="button" className="button text-button" onClick={()=>onRemove(i)}>Remove</button>}</div>
  <EquipmentEditor value={choice} onChange={v=>onChange(i,v)}/>
  {result?.campusCooling?.capacityBtuHr!=null&&<div className="equipment-selection">
-    <strong>{(result.campusCooling.capacityBtuHr/BTU_PER_TON_HOUR).toLocaleString(undefined,{maximumFractionDigits:1})} tons design coil capacity</strong>
+    <strong>{(result.campusCooling.capacityBtuHr/BTU_PER_TON_HOUR).toLocaleString(undefined,{maximumFractionDigits:1})} tons {choice.campusCoolingCapacityBtuHr!=null?"selected":"design"} coil capacity</strong>
     {result.campusCooling.designFlowGpm!==null&&<p>Design chilled-water flow {result.campusCooling.designFlowGpm.toLocaleString(undefined,{maximumFractionDigits:1})} GPM.</p>}
     <p>Campus chilled water {result.campusCooling.tonHours?.toLocaleString(undefined,{maximumFractionDigits:1})??"—"} ton-hours{result.summary.fullYear?" for the year":" across available hours"}.</p>
     {result.campusCooling.gallons!==null&&<p><strong>{result.campusCooling.gallons.toLocaleString(undefined,{maximumFractionDigits:0})} gallons</strong> of chilled water circulated{result.summary.fullYear?" for the year":" across available hours"}.</p>}
     {result.summary.fanElectricity!==null&&<p>Supply fan {result.summary.fanElectricity.toLocaleString(undefined,{maximumFractionDigits:1})} kWh across available hours.</p>}
+    {result.campusCooling.returnFanKwh!==null&&result.campusCooling.returnFanKwh>0&&<p>Return/exhaust fan {result.campusCooling.returnFanKwh.toLocaleString(undefined,{maximumFractionDigits:1})} kWh across available hours.</p>}
   </div>}
  {result&&choice.heating==="heat-pump"&&result.backupHeatingCapacityBtuHr!==null&&<div className="equipment-selection">
    <strong>{(result.backupHeatingCapacityBtuHr/1000).toLocaleString(undefined,{maximumFractionDigits:1})} MBh backup heater output</strong>
@@ -66,7 +72,7 @@ export function EquipmentScenarios({choices,onChange,results=[],active,onActive,
  {!!s.unverifiedHeatingHours&&choice.heating==="heat-pump"&&<p role="status">Heating performance could not be evaluated for {s.unverifiedHeatingHours.toLocaleString()} design hours. Heating is diagnostic only.</p>}
  {result&&result.rows.some(r=>(r.unmetVentilationCfm??0)>0)&&<p role="status">Requested ventilation exceeds installed supply airflow during {result.rows.filter(r=>(r.unmetVentilationCfm??0)>0).length.toLocaleString()} simulated hours. Peak airflow shortfall: {Math.max(...result.rows.map(r=>r.unmetVentilationCfm??0)).toLocaleString(undefined,{maximumFractionDigits:0})} CFM. Mixed air is capped at 100% outdoor air; ventilation thermal loads are retained.</p>}
  </div>}
- {result&&(choice.heating!=="heat-pump"||result.campusCooling)&&result.heatingCapacityBtuHr!==null&&<p className="equipment-selection"><strong>{(result.heatingCapacityBtuHr/1000).toLocaleString(undefined,{maximumFractionDigits:1})} MBh heater output</strong><br/>ASHRAE design heating demand after fan heat credit.</p>}
+ {result&&(choice.heating!=="heat-pump"||result.campusCooling)&&result.heatingCapacityBtuHr!==null&&<p className="equipment-selection"><strong>{(result.heatingCapacityBtuHr/1000).toLocaleString(undefined,{maximumFractionDigits:1})} MBh heater output</strong><br/>{result.campusCooling&&choice.heating==="gas"&&choice.campusHeatingCapacityBtuHr!=null?"Selected boiler-fed hot-water coil capacity.":"ASHRAE design heating demand after fan heat credit."}</p>}
  {result?.error&&<p className="model-error" role="alert">{result.error}</p>}
  {showCoolingReferences&&choice.cooling!=="campus-chilled-water"&&choice.airflowMode!=="fixed"&&<p className="scenario-description"><a href="/references/packaged-cooling-all-airflows.csv" download>Precedent cooling data - all airflows</a>{" · "}<a href="/references/packaged-cooling-airflow-fits.json" download>Precedent airflow curve coefficients</a></p>}
  <button type="button" className={`button ${active===i?"primary":"secondary"}`} aria-pressed={active===i} onClick={()=>onActive(i)}>Show this combination</button>

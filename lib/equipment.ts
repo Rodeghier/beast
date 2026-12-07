@@ -15,6 +15,10 @@ export type EquipmentScenario = { heating: HeatingEquipment; efficiency: "standa
   campusFanWattsPerCfm?: number | null;
   campusWaterDeltaF?: number | null;
   campusHeatingCop?: number | null;
+  campusCoolingCapacityBtuHr?: number | null;
+  campusSensibleCapacityBtuHr?: number | null;
+  campusHeatingCapacityBtuHr?: number | null;
+  campusReturnFanKw?: number | null;
   // Read the efficiency entered for an older large-boiler scenario.
   boilerSizeClass?: "small" | "large"; largeBoilerEfficiencyPercent?: number | null };
 export const curveRangeMode = (scenario: EquipmentScenario): CurveRangeMode => scenario.rangeMode ?? "bounded";
@@ -23,6 +27,16 @@ export const coolingEquipmentName = (scenario: EquipmentScenario) => scenario.co
 export function campusHeatingCop(scenario: EquipmentScenario) {
   return scenario.campusHeatingCop===undefined?3:scenario.campusHeatingCop;
 }
+// CEE497 AHU-1, Daikin CAH035GDCC technical data sheet dated November 15, 2026.
+export const CEE497_AHU_SELECTION = {
+  campusSupplyCfm: 14500,
+  campusFanWattsPerCfm: 10800 / 14500,
+  campusReturnFanKw: 7.8,
+  campusWaterDeltaF: 54 - 42,
+  campusCoolingCapacityBtuHr: 530217,
+  campusSensibleCapacityBtuHr: 414633,
+  campusHeatingCapacityBtuHr: 211851,
+};
 export const scenarioName = (scenario: EquipmentScenario): string => `${scenario.cooling==="campus-chilled-water"?"Campus Chilled Water":"Heat Pump Cooling"} + ${scenario.heating==="heat-pump"?"Heat Pump":EQUIPMENT_NAMES[scenario.heating]} Heating${scenario.cooling!=="campus-chilled-water"&&scenario.heating==="heat-pump"&&scenario.backupHeating?` (${scenario.backupHeating==="gas"?"Natural gas":"Electric resistance"} backup${typeof scenario.backupSwitchoverF==="number"?`, compressor lockout at or below ${scenario.backupSwitchoverF}°F`:""})`:""}`;
 export const DEFAULT_GAS_EFFICIENCY_PERCENT = 90;
 export const MAX_EQUIPMENT_COMPARISONS = 5;
