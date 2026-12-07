@@ -23,7 +23,8 @@ export function operationSources(result:EquipmentResult|undefined,mode:Utilizati
   if(!result)return {sources:[],reason:"Select equipment and load results to view operation."};
   if(mode==="heating"&&result.scenario.heating==="gas")return {sources:[{id:"boiler",label:"Natural-gas heater",count:1,stages:[1],kind:"burner"}],reason:null};
   if(mode==="heating"&&result.scenario.heating==="resistance")return {sources:[],reason:"Resistance heat uses proportional electrical input in this model. Element stages and switching times have not been supplied; use the capacity and power view."};
-  const sources=result.selection?.groups.map(g=>{
+  const groups=mode==="heating"&&result.campusHeatingGroup?[result.campusHeatingGroup]:result.selection?.groups;
+  const sources=groups?.map(g=>{
     const minimum=minimumModulatingCapacity(g.model,mode);
     return {id:g.model.id,label:`${g.count} x ${g.model.nominal_tons} ton units`,count:g.count,
       stages:minimum===null?compressorStages(g.model.efficiency,g.model.nominal_tons):[minimum],
