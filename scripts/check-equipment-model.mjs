@@ -268,6 +268,13 @@ const selectedCampusRows=[row,heatRow,{...row,latentCooling:-130000,totalCooling
 const selectedCampus=load('lib/equipment-model.ts').simulateEquipment(selectedCampusRows,DEFAULT_SCHOOL,selectedCampusScenario,undefined,campusHpSizing);
 assert.equal(selectedCampus.error,null);
 near(selectedCampus.heatingCapacityBtuHr,211851);
+const halfAirflowBoiler=load('lib/equipment-model.ts').simulateEquipment(
+  [{...heatRow,heating:200000}],DEFAULT_SCHOOL,{...selectedCampusScenario,campusSupplyCfm:7250},undefined,campusHpSizing,
+);
+near(halfAirflowBoiler.heatingCapacityBtuHr,105925.5);
+near(halfAirflowBoiler.rows[0].deliveredHeating-halfAirflowBoiler.rows[0].fanHeat,105925.5);
+const selectedBoilerHtml=renderToStaticMarkup(createElement(EquipmentScenarios,{choices:[selectedCampusScenario],results:[selectedCampus],active:0,onActive:()=>{},onChange:()=>{}}));
+assert.doesNotMatch(selectedBoilerHtml,/Boiler-fed hot-water coil capacity \(BTU\/hr\)/i);
 near(selectedCampus.campusCooling.capacityBtuHr,530217);
 near(selectedCampus.campusCooling.designFlowGpm,530217/6000);
 near(selectedCampus.rows[0].supplyCfm,14500);
