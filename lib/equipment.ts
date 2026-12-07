@@ -14,8 +14,6 @@ export type EquipmentScenario = { heating: HeatingEquipment; efficiency: "standa
   campusSupplyCfm?: number | null;
   campusFanWattsPerCfm?: number | null;
   campusWaterDeltaF?: number | null;
-  campusCoolingCapacityBtuHr?: number | null;
-  campusSensibleCapacityBtuHr?: number | null;
   campusHeatingCapacityBtuHr?: number | null;
   campusReturnFanKw?: number | null;
   // Read the efficiency entered for an older large-boiler scenario.
@@ -24,13 +22,16 @@ export const curveRangeMode = (scenario: EquipmentScenario): CurveRangeMode => s
 export const EQUIPMENT_NAMES: Record<HeatingEquipment, string> = { "heat-pump": "Rooftop Packaged Heat Pump", gas: "Natural Gas", resistance: "Electric Resistance" };
 export const coolingEquipmentName = (scenario: EquipmentScenario) => scenario.cooling==="campus-chilled-water"?"Campus Chilled Water":EQUIPMENT_NAMES["heat-pump"];
 // CEE497 AHU-1, Daikin CAH035GDCC technical data sheet dated November 15, 2026.
+export const CEE497_COOLING_COIL_RATING = {
+  supplyCfm: 14500,
+  totalBtuHr: 530217,
+  sensibleBtuHr: 414633,
+};
 export const CEE497_AHU_SELECTION = {
-  campusSupplyCfm: 14500,
-  campusFanWattsPerCfm: 10800 / 14500,
+  campusSupplyCfm: CEE497_COOLING_COIL_RATING.supplyCfm,
+  campusFanWattsPerCfm: 10800 / CEE497_COOLING_COIL_RATING.supplyCfm,
   campusReturnFanKw: 7.8,
   campusWaterDeltaF: 54 - 42,
-  campusCoolingCapacityBtuHr: 530217,
-  campusSensibleCapacityBtuHr: 414633,
   campusHeatingCapacityBtuHr: 211851,
 };
 export const scenarioName = (scenario: EquipmentScenario): string => `${scenario.cooling==="campus-chilled-water"?"Campus Chilled Water":"Heat Pump Cooling"} + ${scenario.heating==="heat-pump"?"Heat Pump":EQUIPMENT_NAMES[scenario.heating]} Heating${scenario.heating==="heat-pump"&&scenario.backupHeating?` (${scenario.backupHeating==="gas"?"Natural gas":"Electric resistance"} backup${typeof scenario.backupSwitchoverF==="number"?`, compressor lockout at or below ${scenario.backupSwitchoverF}°F`:""})`:""}`;

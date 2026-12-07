@@ -13,7 +13,7 @@ import { equipmentOperationCsv } from "./equipment-operation";
 import { parseCsv } from "./csv";
 import { schoolCsv, type SchoolAssumptions, type SchoolRow } from "./school";
 import type { SolarLocation } from "./solar";
-import { coolingEquipmentName, curveRangeMode, gasHeatingEfficiency, scenarioName, EQUIPMENT_NAMES, validGasEfficiency, validateBackup, type EquipmentScenario, type HeatPumpHeatingLimit } from "./equipment";
+import { CEE497_COOLING_COIL_RATING, coolingEquipmentName, curveRangeMode, gasHeatingEfficiency, scenarioName, EQUIPMENT_NAMES, validGasEfficiency, validateBackup, type EquipmentScenario, type HeatPumpHeatingLimit } from "./equipment";
 import { HEATING_BASIS, heatingModelFor } from "./packaged-heating";
 import { CURVE_RANGE_BASIS } from "./curve-evaluation";
 import { airContext, mixAir } from "./mixed-air";
@@ -33,7 +33,7 @@ export function chilledWaterGallons(loadBtuHr:number|null|undefined,deltaF:numbe
   const flow=chilledWaterFlowGpm(loadBtuHr,deltaF);
   return flow===null?null:60*flow;
 }
-const CAMPUS_COIL_BASIS="Ideal coil uses separate sensible and latent limits when a sensible rating is entered. Otherwise it serves loads in proportion up to the total capacity. If total capacity is blank, it sizes to the occupied design peak including supply fan heat. Fan airflow scales with the larger of the heating and cooling design-load fractions, with scheduled ventilation as a floor and entered supply CFM as a cap. Supply and return/exhaust fan power follow the cubic law using the supply airflow fraction as a control proxy. Supply fan heat enters the supply-air balance. Return/exhaust fan heat is omitted. Cooling is purchased thermal energy in ton-hours. Plant electricity, pumping, coil psychrometrics, reheat and economizer operation are outside this model.";
+const CAMPUS_COIL_BASIS="Total and sensible coil capacity scale linearly from the CEE497 AHU-1 rating using entered maximum supply CFM. Latent capacity is the difference between total and sensible capacity. Fan airflow scales with the larger of the heating and cooling design-load fractions, with scheduled ventilation as a floor and entered supply CFM as a cap. Supply and return/exhaust fan power follow the cubic law using the supply airflow fraction as a control proxy. Supply fan heat enters the supply-air balance. Return/exhaust fan heat is omitted. Cooling is purchased thermal energy in ton-hours. Plant electricity, pumping, coil psychrometrics, reheat and economizer operation are outside this model.";
 const CAMPUS_HEAT_PUMP_BASIS="Heating bank sizing uses occupied ASHRAE heating loads after supply fan heat credit, at design mixed-air and outdoor conditions. Among banks of one catalog size, select fewest units then least nominal tonnage. Hourly capacity and power use the standard BEAST heating curves and staging, with catalog fan power and heat removed before accounting for the selected air handler.";
 export { CYCLING_DEGRADATION_COEFFICIENT, cyclingRuntimeFraction, stagedPowerFraction, stagedSystemOperation } from "./equipment-staging";
 export const EQUIPMENT_MODEL_VERSION="equipment-intellipak-economizer-21.10";
@@ -60,7 +60,7 @@ export type EquipmentHour={mhgrhAvailableBtuHr:number|null;mhgrhBoundaryEstimate
 export type EquipmentResult={scenario:EquipmentScenario;selection:PackagedSelection|null;sizing:DesignSizing|null;heatingCapacityBtuHr:number|null;backupHeatingCapacityBtuHr:number|null;reheatCapacityBtuHr:number|null;error:string|null;rows:EquipmentHour[];
   campusHeatingGroup?:PackagedGroup|null;
   heatPumpHeatingLimit:HeatPumpHeatingLimit|null;
-  campusCooling?:{capacityBtuHr:number|null;tonHours:number|null;designFlowGpm:number|null;gallons:number|null;returnFanKwh:number|null};
+  campusCooling?:{capacityBtuHr:number|null;sensibleCapacityBtuHr:number|null;tonHours:number|null;designFlowGpm:number|null;gallons:number|null;returnFanKwh:number|null};
   summary:{reheatElectricity:number|null;reheatGasTherms:number|null;reheatBtu:number|null;unmetReheatBtu:number|null;unmetReheatHours:number;backupHeatingBtu:number|null;backupHeatingHours:number;electricity:number|null;gasTherms:number|null;boilerFuelConsumption:number|null;boilerFuelUnit:BoilerFuelUnit|null;boilerFuelInputBtu:number|null;heatingElectricity:number|null;coolingElectricity:number|null;fanElectricity:number|null;completeHours:number;fullYear:boolean;
     unmetHeatingBtu:number|null;unmetCoolingBtu:number|null;unmetHeatingHours:number;unmetCoolingHours:number;unknownHeatingHours:number;unknownCoolingHours:number;estimatedHeatingHours:number;estimatedCoolingHours:number;heatingCyclingSharePercent:number|null;coolingCyclingSharePercent:number|null}};
 const finite=(v:number|null|undefined):v is number=>typeof v==="number"&&Number.isFinite(v);
@@ -127,8 +127,6 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
   const campusCfm=scenario.campusSupplyCfm;
   const campusWatts=scenario.campusFanWattsPerCfm;
   const campusDeltaF=scenario.campusWaterDeltaF;
-  const selectedCooling=scenario.campusCoolingCapacityBtuHr;
-  const selectedSensible=selectedCooling!=null?scenario.campusSensibleCapacityBtuHr:null;
   const selectedHeating=scenario.heating==="gas"?scenario.campusHeatingCapacityBtuHr:null;
   const returnFanKw=scenario.campusReturnFanKw??0;
   const coolingLoad=(r:SchoolRow)=>!validCooling(r)?null:-r.sensibleCooling!-r.latentCooling!;
@@ -137,8 +135,7 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
   const campusError=!campus?null:!finite(campusCfm)||campusCfm<=0||!finite(campusWatts)||campusWatts<=0?"Enter positive maximum supply airflow and design fan watts per CFM."
     :!finite(campusDeltaF)||campusDeltaF<=0?"Enter a positive chilled-water temperature rise in °F."
     :!finite(returnFanKw)||returnFanKw<0?"Enter a nonnegative return/exhaust fan power."
-    :[selectedCooling,selectedHeating].some(capacity=>capacity!=null&&(!finite(capacity)||capacity<=0))?"Enter positive coil capacities or leave them blank for design sizing."
-    :selectedSensible!=null&&(!finite(selectedSensible)||selectedSensible<=0||selectedSensible>selectedCooling!)?"Enter a positive sensible capacity at or below the total cooling capacity."
+    :selectedHeating!=null&&(!finite(selectedHeating)||selectedHeating<=0)?"Enter a positive heating coil capacity or leave it blank for design sizing."
     :designRows.some(r=>coolingLoad(r)===null||!finite(r.heating))?"Campus coil sizing requires complete occupied design loads.":null;
   const loadFraction=(load:number,peak:number)=>load<=0?0:peak>0?load/peak:1;
   function campusFan(r:SchoolRow) {
@@ -152,8 +149,10 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
     const fan=campusFan(r);
     return fan?fanAdjustedLoads(r,fan.heat):null;
   }):[];
-  const campusCapacity=campusDesign.length&&campusDesign.every(r=>r!==null)
-    ?selectedCooling??Math.max(...campusDesign.map(r=>(r?.sensible??0)+(r?.latent??0))):null;
+  const coilScale=campusDesign.length&&campusDesign.every(r=>r!==null)&&finite(campusCfm)
+    ?campusCfm/CEE497_COOLING_COIL_RATING.supplyCfm:null;
+  const campusCapacity=coilScale===null?null:coilScale*CEE497_COOLING_COIL_RATING.totalBtuHr;
+  const campusSensibleCapacity=coilScale===null?null:coilScale*CEE497_COOLING_COIL_RATING.sensibleBtuHr;
   const campusHeatingGroup=campusHeatPump&&campusCapacity!==null
     ?sizeCampusHeatPump(designRows.flatMap((row,i)=>{
       const need=campusDesign[i]?.heat??0;
@@ -269,17 +268,15 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
     const cold=!variableAirflow&&coolingCall&&mixed&&selection&&finite(r.temperatureF)?bankCooling(selection.groups,r.temperatureF,mixed.wetF,mixed.dryF,rangeMode):null;
     let campusUnmetLatent:number|null=null;
     if(campus){
-      if(campusCapacity!==null&&finite(adjusted?.sensible)&&finite(adjusted?.latent)){
+      if(campusCapacity!==null&&campusSensibleCapacity!==null&&finite(adjusted?.sensible)&&finite(adjusted?.latent)){
         const demand=adjusted.sensible+adjusted.latent;
         availableCooling=campusCapacity;
-        const sensibleLimit=selectedSensible??campusCapacity;
-        const latentLimit=selectedSensible==null?campusCapacity:campusCapacity-selectedSensible;
-        const sensibleDelivered=Math.min(adjusted.sensible,sensibleLimit);
-        const latentDelivered=Math.min(adjusted.latent,latentLimit);
-        deliveredCooling=Math.min(sensibleDelivered+latentDelivered,campusCapacity);
+        const sensibleDelivered=Math.min(adjusted.sensible,campusSensibleCapacity);
+        const latentDelivered=Math.min(adjusted.latent,campusCapacity-campusSensibleCapacity);
+        deliveredCooling=sensibleDelivered+latentDelivered;
         unmetCooling=demand-deliveredCooling;
-        coolingOperatingShr=deliveredCooling>0?(selectedSensible==null?adjusted.sensible/demand:sensibleDelivered/deliveredCooling):null;
-        campusUnmetLatent=selectedSensible==null?(demand>0?unmetCooling*adjusted.latent/demand:0):adjusted.latent-latentDelivered;
+        coolingOperatingShr=deliveredCooling>0?sensibleDelivered/deliveredCooling:null;
+        campusUnmetLatent=adjusted.latent-latentDelivered;
         coolingElectricity=0;
         issues.push(CAMPUS_COIL_BASIS);
       }
@@ -420,6 +417,7 @@ function simulateEquipmentModel(rows:SchoolRow[],school:SchoolAssumptions,scenar
   const purchasedCooling=campus?sum("deliveredCooling"):null;
   const campusCooling=campus?{
     capacityBtuHr:campusCapacity,
+    sensibleCapacityBtuHr:campusSensibleCapacity,
     tonHours:purchasedCooling===null?null:purchasedCooling/BTU_PER_TON_HOUR,
     designFlowGpm:chilledWaterFlowGpm(campusCapacity,campusDeltaF),
     // Each row represents one hour at the same entered water-side ΔT.
@@ -452,7 +450,7 @@ export function equipmentCsvMetadata(school:SchoolAssumptions,result:EquipmentRe
     Campus_design_water_flow_GPM:result.campusCooling.designFlowGpm,
     Campus_water_flow_basis:"Delivered coil load (BTU/hr) divided by 500 times the entered return-minus-supply water temperature difference (°F).",
     Campus_coil_capacity_BTU_hr:result.campusCooling.capacityBtuHr,
-    Campus_coil_sensible_capacity_BTU_hr:result.scenario.campusCoolingCapacityBtuHr!=null?result.scenario.campusSensibleCapacityBtuHr:null,
+    Campus_coil_sensible_capacity_BTU_hr:result.campusCooling.sensibleCapacityBtuHr,
     Campus_chilled_water_ton_hours_available_hours:result.campusCooling.tonHours,
     Campus_chilled_water_gallons_circulated_available_hours:result.campusCooling.gallons,
     Heating_capacity_BTU_hr:result.heatingCapacityBtuHr,

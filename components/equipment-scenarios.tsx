@@ -32,10 +32,8 @@ function EquipmentEditor({value,onChange}:{value:EquipmentScenario;onChange:(v:E
     <label>Design return/exhaust fan power (kW)<input type="number" min="0" step="any" value={value.campusReturnFanKw??""} onChange={e=>onChange({...value,campusReturnFanKw:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
     <label>Chilled-water ΔT (°F)<input type="number" min="0.001" step="any" required value={value.campusWaterDeltaF??""} onChange={e=>onChange({...value,campusWaterDeltaF:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Return water temperature minus supply water temperature.</small></label>
     {value.heating==="heat-pump"&&compressorControls}
-    <label>Total chilled-water coil capacity (BTU/hr)<input type="number" min="1" step="any" value={value.campusCoolingCapacityBtuHr??""} onChange={e=>onChange({...value,campusCoolingCapacityBtuHr:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Leave blank to size from the occupied design load.</small></label>
-    {value.campusCoolingCapacityBtuHr!=null&&<label>Sensible chilled-water coil capacity (BTU/hr)<input type="number" min="1" max={value.campusCoolingCapacityBtuHr} step="any" value={value.campusSensibleCapacityBtuHr??""} onChange={e=>onChange({...value,campusSensibleCapacityBtuHr:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>The remaining capacity serves latent load.</small></label>}
     {value.heating==="gas"&&<label>Boiler-fed hot-water coil capacity (BTU/hr)<input type="number" min="1" step="any" value={value.campusHeatingCapacityBtuHr??""} onChange={e=>onChange({...value,campusHeatingCapacityBtuHr:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Leave blank to size from the occupied design load.</small></label>}
-    <p className="scenario-description">Initial equipment values come from the CEE497 AHU-1 selection. The fans vary with load and scheduled ventilation.</p>
+    <p className="scenario-description">Initial equipment values come from the CEE497 AHU-1 selection. Coil capacity scales with the entered maximum supply airflow.</p>
   </>:<>
   {compressorControls}
     <label htmlFor={`${id}-airflow`}>Airflow — required<select id={`${id}-airflow`} required value={value.airflowMode??"variable"} onChange={e=>onChange({...value,airflowMode:e.target.value as EquipmentScenario["airflowMode"]})}><option value="variable">Variable airflow</option><option value="fixed">Constant airflow</option></select></label>
@@ -58,7 +56,7 @@ export function EquipmentScenarios({choices,onChange,results=[],active,onActive,
  <div className="scenario-grid">{choices.map((choice,i)=>{const result=results[i],s=result?.selection;return <div className="scenario-card equipment-editor" key={i}><div className="scenario-title"><h4>{scenarioName(choice)}</h4>{onRemove&&choices.length>1&&<button type="button" className="button text-button" onClick={()=>onRemove(i)}>Remove</button>}</div>
  <EquipmentEditor value={choice} onChange={v=>onChange(i,v)}/>
  {result?.campusCooling?.capacityBtuHr!=null&&<div className="equipment-selection">
-    <strong>{(result.campusCooling.capacityBtuHr/BTU_PER_TON_HOUR).toLocaleString(undefined,{maximumFractionDigits:1})} tons {choice.campusCoolingCapacityBtuHr!=null?"selected":"design"} coil capacity</strong>
+    <strong>{(result.campusCooling.capacityBtuHr/BTU_PER_TON_HOUR).toLocaleString(undefined,{maximumFractionDigits:1})} tons scaled coil capacity</strong>
     {result.campusCooling.designFlowGpm!==null&&<p>Design chilled-water flow {result.campusCooling.designFlowGpm.toLocaleString(undefined,{maximumFractionDigits:1})} GPM.</p>}
     <p>Campus chilled water {result.campusCooling.tonHours?.toLocaleString(undefined,{maximumFractionDigits:1})??"—"} ton-hours{result.summary.fullYear?" for the year":" across available hours"}.</p>
     {result.campusCooling.gallons!==null&&<p><strong>{result.campusCooling.gallons.toLocaleString(undefined,{maximumFractionDigits:0})} gallons</strong> of chilled water circulated{result.summary.fullYear?" for the year":" across available hours"}.</p>}
