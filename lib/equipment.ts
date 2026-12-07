@@ -10,11 +10,15 @@ export type CurveRangeMode = "bounded" | "strict";
 export type EquipmentStage = "automatic" | "single" | "multi" | "variable";
 export type BackupHeating = "resistance" | "gas";
 export type EquipmentScenario = { heating: HeatingEquipment; efficiency: "standard" | "high"; stage: EquipmentStage; gasEfficiencyPercent: number | null; backupHeating: BackupHeating | null; backupSwitchoverF: number | null; backupGasEfficiencyPercent: number | null; airflowMode?: "variable" | "fixed"; rangeMode?: CurveRangeMode;
+  cooling?: "packaged" | "campus-chilled-water";
+  campusSupplyCfm?: number | null;
+  campusFanWattsPerCfm?: number | null;
   // Read the efficiency entered for an older large-boiler scenario.
   boilerSizeClass?: "small" | "large"; largeBoilerEfficiencyPercent?: number | null };
 export const curveRangeMode = (scenario: EquipmentScenario): CurveRangeMode => scenario.rangeMode ?? "bounded";
 export const EQUIPMENT_NAMES: Record<HeatingEquipment, string> = { "heat-pump": "Rooftop Packaged Heat Pump", gas: "Natural Gas", resistance: "Electric Resistance" };
-export const scenarioName = (scenario: EquipmentScenario): string => `Heat Pump Cooling + ${scenario.heating==="heat-pump"?"Heat Pump":EQUIPMENT_NAMES[scenario.heating]} Heating${scenario.heating==="heat-pump"&&scenario.backupHeating?` (${scenario.backupHeating==="gas"?"Natural gas":"Electric resistance"} backup${typeof scenario.backupSwitchoverF==="number"?`, compressor lockout at or below ${scenario.backupSwitchoverF}°F`:""})`:""}`;
+export const coolingEquipmentName = (scenario: EquipmentScenario) => scenario.cooling==="campus-chilled-water"?"Campus Chilled Water":EQUIPMENT_NAMES["heat-pump"];
+export const scenarioName = (scenario: EquipmentScenario): string => `${scenario.cooling==="campus-chilled-water"?"Campus Chilled Water":"Heat Pump Cooling"} + ${scenario.heating==="heat-pump"?"Heat Pump":EQUIPMENT_NAMES[scenario.heating]} Heating${scenario.heating==="heat-pump"&&scenario.backupHeating?` (${scenario.backupHeating==="gas"?"Natural gas":"Electric resistance"} backup${typeof scenario.backupSwitchoverF==="number"?`, compressor lockout at or below ${scenario.backupSwitchoverF}°F`:""})`:""}`;
 export const DEFAULT_GAS_EFFICIENCY_PERCENT = 90;
 export const MAX_EQUIPMENT_COMPARISONS = 5;
 export const scenarioLetter = (index: number) => String.fromCharCode(65 + index);
