@@ -7,7 +7,7 @@
  */
 
 import { useId } from "react";
-import { CEE497_AHU_SELECTION, MAX_EQUIPMENT_COMPARISONS, gasHeatingEfficiency, heatPumpHeatingLimitLabel, scenarioName, EQUIPMENT_NAMES, type EquipmentScenario, type HeatingEquipment, type BackupHeating } from "@/lib/equipment";
+import { CEE497_AHU_SELECTION, MAX_EQUIPMENT_COMPARISONS, campusBoilerWaterDeltaF, gasHeatingEfficiency, heatPumpHeatingLimitLabel, scenarioName, EQUIPMENT_NAMES, type EquipmentScenario, type HeatingEquipment, type BackupHeating } from "@/lib/equipment";
 import { BTU_PER_TON_HOUR } from "@/lib/equipment-model";
 import { compressorStages, minimumModulatingCapacity } from "@/lib/precedent-stages";
 import { selectionGroupsLabel } from "@/lib/packaged-bank";
@@ -31,6 +31,7 @@ function EquipmentEditor({value,onChange}:{value:EquipmentScenario;onChange:(v:E
     <label>Design supply fan power (W/CFM)<input type="number" min="0.001" step="any" required value={value.campusFanWattsPerCfm??""} onChange={e=>onChange({...value,campusFanWattsPerCfm:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
     <label>Design return/exhaust fan power (kW)<input type="number" min="0" step="any" value={value.campusReturnFanKw??""} onChange={e=>onChange({...value,campusReturnFanKw:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
     <label>Chilled-water ΔT (°F)<input type="number" min="0.001" step="any" required value={value.campusWaterDeltaF??""} onChange={e=>onChange({...value,campusWaterDeltaF:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Return water temperature minus supply water temperature.</small></label>
+    {value.heating==="gas"&&<label>Boiler hot-water ΔT (°F)<input type="number" min="0.001" step="any" required value={campusBoilerWaterDeltaF(value)??""} onChange={e=>onChange({...value,campusBoilerWaterDeltaF:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Supply water temperature minus return water temperature.</small></label>}
     {value.heating==="heat-pump"&&compressorControls}
     <p className="scenario-description">Initial equipment values come from the CEE497 AHU-1 selection. Chilled-water and boiler-fed coil capacities scale with maximum supply airflow.</p>
   </>:<>
@@ -74,6 +75,10 @@ export function EquipmentScenarios({choices,onChange,results=[],active,onActive,
  {result&&result.rows.some(r=>(r.unmetVentilationCfm??0)>0)&&<p role="status">Requested ventilation exceeds installed supply airflow during {result.rows.filter(r=>(r.unmetVentilationCfm??0)>0).length.toLocaleString()} simulated hours. Peak airflow shortfall: {Math.max(...result.rows.map(r=>r.unmetVentilationCfm??0)).toLocaleString(undefined,{maximumFractionDigits:0})} CFM. Mixed air is capped at 100% outdoor air; ventilation thermal loads are retained.</p>}
  </div>}
  {result&&choice.heating!=="heat-pump"&&result.heatingCapacityBtuHr!==null&&<p className="equipment-selection"><strong>{(result.heatingCapacityBtuHr/1000).toLocaleString(undefined,{maximumFractionDigits:1})} MBh heater output</strong><br/>{result.campusCooling&&choice.heating==="gas"?"AHU-1 hot-water coil capacity scaled to maximum supply airflow.":"ASHRAE design heating demand after fan heat credit."}</p>}
+ {result?.campusBoilerWater&&<div className="equipment-selection">
+   {result.campusBoilerWater.designFlowGpm!==null&&<p><strong>{result.campusBoilerWater.designFlowGpm.toLocaleString(undefined,{maximumFractionDigits:1})} GPM</strong> design hot-water flow at {result.campusBoilerWater.deltaF}°F ΔT.</p>}
+   {result.campusBoilerWater.gallons!==null&&<p><strong>{result.campusBoilerWater.gallons.toLocaleString(undefined,{maximumFractionDigits:0})} gallons</strong> of boiler hot water circulated{result.summary.fullYear?" for the year":" across available hours"}.</p>}
+ </div>}
  {result?.error&&<p className="model-error" role="alert">{result.error}</p>}
  {showCoolingReferences&&choice.cooling!=="campus-chilled-water"&&choice.airflowMode!=="fixed"&&<p className="scenario-description"><a href="/references/packaged-cooling-all-airflows.csv" download>Precedent cooling data - all airflows</a>{" · "}<a href="/references/packaged-cooling-airflow-fits.json" download>Precedent airflow curve coefficients</a></p>}
  <button type="button" className={`button ${active===i?"primary":"secondary"}`} aria-pressed={active===i} onClick={()=>onActive(i)}>Show this combination</button>

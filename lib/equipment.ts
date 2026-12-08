@@ -14,6 +14,7 @@ export type EquipmentScenario = { heating: HeatingEquipment; efficiency: "standa
   campusSupplyCfm?: number | null;
   campusFanWattsPerCfm?: number | null;
   campusWaterDeltaF?: number | null;
+  campusBoilerWaterDeltaF?: number | null;
   campusReturnFanKw?: number | null;
   // Read the efficiency entered for an older large-boiler scenario.
   boilerSizeClass?: "small" | "large"; largeBoilerEfficiencyPercent?: number | null };
@@ -26,7 +27,11 @@ export const CEE497_AHU_RATING = {
   totalBtuHr: 530217,
   sensibleBtuHr: 414633,
   hotWaterBtuHr: 211851,
+  hotWaterDeltaF: 20.8,
 };
+export function campusBoilerWaterDeltaF(scenario:EquipmentScenario) {
+  return scenario.campusBoilerWaterDeltaF===undefined?CEE497_AHU_RATING.hotWaterDeltaF:scenario.campusBoilerWaterDeltaF;
+}
 export const CEE497_AHU_SELECTION = {
   campusSupplyCfm: CEE497_AHU_RATING.supplyCfm,
   campusFanWattsPerCfm: 10800 / CEE497_AHU_RATING.supplyCfm,

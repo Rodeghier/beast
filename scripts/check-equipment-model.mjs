@@ -264,10 +264,21 @@ const campusHpExport=parseCsv(equipmentResultsCsv(campusHpRows,DEFAULT_SCHOOL,ca
 assert.equal(campusHpExport[3][campusHpExport[2].indexOf('Heating_model')],campusHp.campusHeatingGroup.model.id);
 const {CEE497_AHU_SELECTION}=load('lib/equipment.ts');
 const selectedCampusScenario={...campusScenario,...CEE497_AHU_SELECTION,heating:'gas'};
-const selectedCampusRows=[row,heatRow,{...row,latentCooling:-130000,totalCooling:-230000}];
+const selectedCampusRows=[row,{...heatRow,heating:65000},{...row,latentCooling:-130000,totalCooling:-230000}];
 const selectedCampus=load('lib/equipment-model.ts').simulateEquipment(selectedCampusRows,DEFAULT_SCHOOL,selectedCampusScenario,undefined,campusHpSizing);
 assert.equal(selectedCampus.error,null);
 near(selectedCampus.heatingCapacityBtuHr,211851);
+near(selectedCampus.campusBoilerWater.deltaF,20.8);
+near(selectedCampus.campusBoilerWater.designFlowGpm,211851/(500*20.8));
+assert.ok(selectedCampus.campusBoilerWater.gallons>0);
+const boilerWaterExport=parseCsv(equipmentResultsCsv(selectedCampusRows,DEFAULT_SCHOOL,selectedCampus,'Test','UTC'));
+near(Number(boilerWaterExport[4][boilerWaterExport[2].indexOf('Boiler_avg_hot_water_flow_GPM')]),selectedCampus.rows[1].campusBoilerCoilOutput/(500*20.8));
+const doubledDeltaBoiler=load('lib/equipment-model.ts').simulateEquipment(
+  selectedCampusRows,DEFAULT_SCHOOL,{...selectedCampusScenario,campusBoilerWaterDeltaF:41.6},undefined,campusHpSizing,
+);
+near(doubledDeltaBoiler.campusBoilerWater.designFlowGpm,selectedCampus.campusBoilerWater.designFlowGpm/2);
+near(doubledDeltaBoiler.campusBoilerWater.gallons,selectedCampus.campusBoilerWater.gallons/2);
+near(doubledDeltaBoiler.summary.gasTherms,selectedCampus.summary.gasTherms);
 const halfAirflowBoiler=load('lib/equipment-model.ts').simulateEquipment(
   [{...heatRow,heating:200000}],DEFAULT_SCHOOL,{...selectedCampusScenario,campusSupplyCfm:7250},undefined,campusHpSizing,
 );
@@ -275,6 +286,7 @@ near(halfAirflowBoiler.heatingCapacityBtuHr,105925.5);
 near(halfAirflowBoiler.rows[0].deliveredHeating-halfAirflowBoiler.rows[0].fanHeat,105925.5);
 const selectedBoilerHtml=renderToStaticMarkup(createElement(EquipmentScenarios,{choices:[selectedCampusScenario],results:[selectedCampus],active:0,onActive:()=>{},onChange:()=>{}}));
 assert.doesNotMatch(selectedBoilerHtml,/Boiler-fed hot-water coil capacity \(BTU\/hr\)/i);
+assert.match(selectedBoilerHtml,/Boiler hot-water ΔT/);
 near(selectedCampus.campusCooling.capacityBtuHr,530217);
 near(selectedCampus.campusCooling.designFlowGpm,530217/6000);
 near(selectedCampus.rows[0].supplyCfm,14500);
