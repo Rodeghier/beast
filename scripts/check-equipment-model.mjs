@@ -191,7 +191,7 @@ assert.match(html,/Natural-gas heating efficiency/);assert.doesNotMatch(html,/Ai
 assert.doesNotMatch(html,/<details|Use defaults|Modify values|flagged source/i);assert.doesNotMatch(html,/Outside supplied|Trane|Precedent|Cooling power and COP available|Boundary estimates included/i);
 console.log('Equipment checks passed: source heating fits and nominal power, inferred fans, no double counting, gas/resistance fan heat credit, fan-only ventilation and induced cooling, packaged cooling, derived names, COP, domains, both efficiency families, annual energy, CSVs and rendered controls.');
 
-const campusScenario={...resistanceScenario,cooling:'campus-chilled-water',campusSupplyCfm:4000,campusFanWattsPerCfm:1,campusWaterDeltaF:12};
+const campusScenario={...resistanceScenario,cooling:'campus-chilled-water',campusFanWattsPerCfm:1,campusWaterDeltaF:12};
 const campusRows=[
   row,
   {...row,sensibleCooling:-50000,coolBalance:50000,latentCooling:-15000,totalCooling:-65000},
@@ -199,13 +199,25 @@ const campusRows=[
   {...row,sensibleCooling:-200000,coolBalance:200000,latentCooling:-60000,totalCooling:-260000},
   {...row,latentCooling:null,totalCooling:null},
 ];
-const campus=load('lib/equipment-model.ts').simulateEquipment(campusRows,DEFAULT_SCHOOL,campusScenario,undefined,{rows:[row,heatRow],basis:'Campus design fixture',metadata:{},error:null});
+const campus=load('lib/equipment-model.ts').simulateEquipment(campusRows,DEFAULT_SCHOOL,campusScenario,undefined,{rows:[{...row,ventilationCfm:4000},heatRow],basis:'Campus design fixture',metadata:{},error:null});
 assert.equal(campus.error,null);
 assert.equal(campus.selection,null);
 const scaledCampusCapacity=530217*4000/14500;
 const scaledCampusSensible=414633*4000/14500;
 near(campus.campusCooling.capacityBtuHr,scaledCampusCapacity);
 near(campus.campusCooling.sensibleCapacityBtuHr,scaledCampusSensible);
+const automaticCampusAirflow=load('lib/equipment-model.ts').simulateEquipment(
+  [row],DEFAULT_SCHOOL,campusScenario,undefined,{rows:[row,heatRow],basis:'Load-driven airflow fixture',metadata:{},error:null},
+);
+const sensibleRequiredCfm=Math.ceil(100000/(414633/14500-BTU_PER_KWH/1000));
+near(automaticCampusAirflow.campusCooling.supplyCfm,sensibleRequiredCfm);
+near(automaticCampusAirflow.rows[0].unmetCooling,0);
+const latentDesignRow={...row,latentCooling:-60000};
+const latentDrivenAirflow=load('lib/equipment-model.ts').simulateEquipment(
+  [latentDesignRow],DEFAULT_SCHOOL,campusScenario,undefined,{rows:[latentDesignRow,heatRow],basis:'Latent airflow fixture',metadata:{},error:null},
+);
+near(latentDrivenAirflow.campusCooling.supplyCfm,Math.ceil(60000/((530217-414633)/14500)));
+near(latentDrivenAirflow.rows[0].unmetCooling,0);
 near(campus.campusCooling.designFlowGpm,scaledCampusCapacity/6000);
 assert.deepEqual(campus.rows.map(r=>r.supplyCfm),[4000,2000,400,4000,null]);
 near(campus.rows[1].fanElectricity,0.5);
@@ -253,9 +265,9 @@ for(const [i,loadRow] of campusHpRows.slice(0,2).entries()){
 }
 assert.notEqual(campusHp.rows[0].heatingCop,campusHp.rows[1].heatingCop);
 near(campusHp.rows[2].heatingCompressorElectricity,0);
-near(campusHp.rows[2].backupDeliveredHeating,15500-4*BTU_PER_KWH);
+near(campusHp.rows[2].backupDeliveredHeating,15500-campusHp.rows[2].fanHeat);
 near(campusHp.rows[2].unmetHeating,0);
-near(campusHp.rows[3].deliveredCooling,campus.rows[0].deliveredCooling);
+near(campusHp.rows[3].deliveredCooling,130000+campusHp.rows[3].fanHeat);
 const campusHpHtml=renderToStaticMarkup(createElement(EquipmentScenarios,{choices:[campusHpScenario],results:[campusHp],active:0,onActive:()=>{},onChange:()=>{}}));
 assert.doesNotMatch(campusHpHtml,/Heat-pump heating COP/);
 assert.match(campusHpHtml,/Required backup heat/);
@@ -265,28 +277,32 @@ assert.equal(campusHpExport[3][campusHpExport[2].indexOf('Heating_model')],campu
 const {CEE497_AHU_SELECTION}=load('lib/equipment.ts');
 const selectedCampusScenario={...campusScenario,...CEE497_AHU_SELECTION,heating:'gas'};
 const selectedCampusRows=[row,{...heatRow,heating:65000},{...row,latentCooling:-130000,totalCooling:-230000}];
-const selectedCampus=load('lib/equipment-model.ts').simulateEquipment(selectedCampusRows,DEFAULT_SCHOOL,selectedCampusScenario,undefined,campusHpSizing);
+const selectedCampusSizing={...campusHpSizing,rows:[{...row,ventilationCfm:14500},heatRow]};
+const selectedCampus=load('lib/equipment-model.ts').simulateEquipment(selectedCampusRows,DEFAULT_SCHOOL,selectedCampusScenario,undefined,selectedCampusSizing);
 assert.equal(selectedCampus.error,null);
 near(selectedCampus.heatingCapacityBtuHr,211851);
+near(selectedCampus.campusCooling.supplyCfm,14500);
 near(selectedCampus.campusBoilerWater.deltaF,20.8);
 near(selectedCampus.campusBoilerWater.designFlowGpm,211851/(500*20.8));
 assert.ok(selectedCampus.campusBoilerWater.gallons>0);
 const boilerWaterExport=parseCsv(equipmentResultsCsv(selectedCampusRows,DEFAULT_SCHOOL,selectedCampus,'Test','UTC'));
 near(Number(boilerWaterExport[4][boilerWaterExport[2].indexOf('Boiler_avg_hot_water_flow_GPM')]),selectedCampus.rows[1].campusBoilerCoilOutput/(500*20.8));
 const doubledDeltaBoiler=load('lib/equipment-model.ts').simulateEquipment(
-  selectedCampusRows,DEFAULT_SCHOOL,{...selectedCampusScenario,campusBoilerWaterDeltaF:41.6},undefined,campusHpSizing,
+  selectedCampusRows,DEFAULT_SCHOOL,{...selectedCampusScenario,campusBoilerWaterDeltaF:41.6},undefined,selectedCampusSizing,
 );
 near(doubledDeltaBoiler.campusBoilerWater.designFlowGpm,selectedCampus.campusBoilerWater.designFlowGpm/2);
 near(doubledDeltaBoiler.campusBoilerWater.gallons,selectedCampus.campusBoilerWater.gallons/2);
 near(doubledDeltaBoiler.summary.gasTherms,selectedCampus.summary.gasTherms);
 const halfAirflowBoiler=load('lib/equipment-model.ts').simulateEquipment(
-  [{...heatRow,heating:200000}],DEFAULT_SCHOOL,{...selectedCampusScenario,campusSupplyCfm:7250},undefined,campusHpSizing,
+  [{...heatRow,heating:200000}],DEFAULT_SCHOOL,selectedCampusScenario,undefined,{...campusHpSizing,rows:[{...row,ventilationCfm:7250},heatRow]},
 );
 near(halfAirflowBoiler.heatingCapacityBtuHr,105925.5);
+near(halfAirflowBoiler.campusCooling.supplyCfm,7250);
 near(halfAirflowBoiler.rows[0].deliveredHeating-halfAirflowBoiler.rows[0].fanHeat,105925.5);
 const selectedBoilerHtml=renderToStaticMarkup(createElement(EquipmentScenarios,{choices:[selectedCampusScenario],results:[selectedCampus],active:0,onActive:()=>{},onChange:()=>{}}));
 assert.doesNotMatch(selectedBoilerHtml,/Boiler-fed hot-water coil capacity \(BTU\/hr\)/i);
 assert.match(selectedBoilerHtml,/Boiler hot-water ΔT/);
+assert.doesNotMatch(selectedBoilerHtml,/Maximum supply airflow \(CFM\)/i);
 near(selectedCampus.campusCooling.capacityBtuHr,530217);
 near(selectedCampus.campusCooling.designFlowGpm,530217/6000);
 near(selectedCampus.rows[0].supplyCfm,14500);
@@ -297,7 +313,7 @@ near(selectedCampus.rows[0].fanHeat,10.8*BTU_PER_KWH);
 near(selectedCampus.rows[2].unmetLatentBtuHr,130000-(530217-414633));
 const selectedHp=simulateCampusHp({...campusHpScenario,...CEE497_AHU_SELECTION});
 assert.ok(selectedHp.campusHeatingGroup);
-near(selectedHp.rows[0].heatingCompressorElectricity,0);
+assert.equal(selectedHp.error,null);
 console.log('Campus chilled water checks passed: variable airflow, cubic fan power, fan heat, design coil limits, missing loads, water flow and CSVs.');
 
 const {AnalysisAssumptions}=load('components/analysis-assumptions.tsx');

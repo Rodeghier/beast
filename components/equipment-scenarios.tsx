@@ -23,17 +23,17 @@ function EquipmentEditor({value,onChange}:{value:EquipmentScenario;onChange:(v:E
   <fieldset className="equipment-fields"><legend className="sr-only">Equipment choices</legend>
   <label htmlFor={`${id}-cooling`}>Cooling equipment<select id={`${id}-cooling`} value={value.cooling??"packaged"} onChange={e=>{
     const cooling=e.target.value as EquipmentScenario["cooling"];
-    const defaults=cooling==="campus-chilled-water"&&value.campusSupplyCfm===undefined?CEE497_AHU_SELECTION:{};
+    const defaults=cooling==="campus-chilled-water"&&value.campusFanWattsPerCfm===undefined?CEE497_AHU_SELECTION:{};
     onChange({...defaults,...value,cooling});
   }}><option value="packaged">{EQUIPMENT_NAMES["heat-pump"]}</option><option value="campus-chilled-water">Campus Chilled Water</option></select></label>
   <label htmlFor={`${id}-heating`}>Heating equipment<select id={`${id}-heating`} value={value.heating} onChange={e=>onChange({...value,heating:e.target.value as HeatingEquipment})}>{Object.entries(EQUIPMENT_NAMES).map(([key,name])=><option key={key} value={key}>{campus&&key==="heat-pump"?"Heat Pump":name}</option>)}</select></label>
-  {campus?<><label>Maximum supply airflow (CFM)<input type="number" min="1" step="any" required value={value.campusSupplyCfm??""} onChange={e=>onChange({...value,campusSupplyCfm:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
+  {campus?<>
     <label>Design supply fan power (W/CFM)<input type="number" min="0.001" step="any" required value={value.campusFanWattsPerCfm??""} onChange={e=>onChange({...value,campusFanWattsPerCfm:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
     <label>Design return/exhaust fan power (kW)<input type="number" min="0" step="any" value={value.campusReturnFanKw??""} onChange={e=>onChange({...value,campusReturnFanKw:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
     <label>Chilled-water ΔT (°F)<input type="number" min="0.001" step="any" required value={value.campusWaterDeltaF??""} onChange={e=>onChange({...value,campusWaterDeltaF:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Return water temperature minus supply water temperature.</small></label>
     {value.heating==="gas"&&<label>Boiler hot-water ΔT (°F)<input type="number" min="0.001" step="any" required value={campusBoilerWaterDeltaF(value)??""} onChange={e=>onChange({...value,campusBoilerWaterDeltaF:Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/><small>Supply water temperature minus return water temperature.</small></label>}
     {value.heating==="heat-pump"&&compressorControls}
-    <p className="scenario-description">Initial equipment values come from the CEE497 AHU-1 selection. Chilled-water and boiler-fed coil capacities scale with maximum supply airflow.</p>
+    <p className="scenario-description">Initial equipment values come from the CEE497 AHU-1 selection. BEAST sizes maximum supply airflow from the occupied design loads and ventilation, then scales the AHU-1 coil ratings.</p>
   </>:<>
   {compressorControls}
     <label htmlFor={`${id}-airflow`}>Airflow — required<select id={`${id}-airflow`} required value={value.airflowMode??"variable"} onChange={e=>onChange({...value,airflowMode:e.target.value as EquipmentScenario["airflowMode"]})}><option value="variable">Variable airflow</option><option value="fixed">Constant airflow</option></select></label>
@@ -56,6 +56,7 @@ export function EquipmentScenarios({choices,onChange,results=[],active,onActive,
  <div className="scenario-grid">{choices.map((choice,i)=>{const result=results[i],s=result?.selection;return <div className="scenario-card equipment-editor" key={i}><div className="scenario-title"><h4>{scenarioName(choice)}</h4>{onRemove&&choices.length>1&&<button type="button" className="button text-button" onClick={()=>onRemove(i)}>Remove</button>}</div>
  <EquipmentEditor value={choice} onChange={v=>onChange(i,v)}/>
  {result?.campusCooling?.capacityBtuHr!=null&&<div className="equipment-selection">
+    <p><strong>{result.campusCooling.supplyCfm?.toLocaleString()} CFM</strong> calculated maximum supply airflow.</p>
     <strong>{(result.campusCooling.capacityBtuHr/BTU_PER_TON_HOUR).toLocaleString(undefined,{maximumFractionDigits:1})} tons scaled coil capacity</strong>
     {result.campusCooling.designFlowGpm!==null&&<p>Design chilled-water flow {result.campusCooling.designFlowGpm.toLocaleString(undefined,{maximumFractionDigits:1})} GPM.</p>}
     <p>Campus chilled water {result.campusCooling.tonHours?.toLocaleString(undefined,{maximumFractionDigits:1})??"—"} ton-hours{result.summary.fullYear?" for the year":" across available hours"}.</p>

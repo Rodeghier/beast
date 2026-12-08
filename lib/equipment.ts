@@ -11,7 +11,6 @@ export type EquipmentStage = "automatic" | "single" | "multi" | "variable";
 export type BackupHeating = "resistance" | "gas";
 export type EquipmentScenario = { heating: HeatingEquipment; efficiency: "standard" | "high"; stage: EquipmentStage; gasEfficiencyPercent: number | null; backupHeating: BackupHeating | null; backupSwitchoverF: number | null; backupGasEfficiencyPercent: number | null; airflowMode?: "variable" | "fixed"; rangeMode?: CurveRangeMode;
   cooling?: "packaged" | "campus-chilled-water";
-  campusSupplyCfm?: number | null;
   campusFanWattsPerCfm?: number | null;
   campusWaterDeltaF?: number | null;
   campusBoilerWaterDeltaF?: number | null;
@@ -33,7 +32,6 @@ export function campusBoilerWaterDeltaF(scenario:EquipmentScenario) {
   return scenario.campusBoilerWaterDeltaF===undefined?CEE497_AHU_RATING.hotWaterDeltaF:scenario.campusBoilerWaterDeltaF;
 }
 export const CEE497_AHU_SELECTION = {
-  campusSupplyCfm: CEE497_AHU_RATING.supplyCfm,
   campusFanWattsPerCfm: 10800 / CEE497_AHU_RATING.supplyCfm,
   campusReturnFanKw: 7.8,
   campusWaterDeltaF: 54 - 42,
